@@ -92,7 +92,7 @@ The in-game colour editor provides a live preview and lets players customise:
 
 | Colour | Command name | Default |
 | --- | --- | --- |
-| Title | `title` | `#B8AEFF` |
+| Title | `title` | `#57D8D0` |
 | Health | `health` | `#F4F2FF` |
 | Position | `position` | `#F4F2FF` |
 | Bench Tier | `tier` | `#F4F2FF` |
