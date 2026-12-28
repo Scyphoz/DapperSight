@@ -1,4 +1,3 @@
-# Project exclude paths
 .gradle/
 build/
 out/
@@ -11,4 +10,3 @@ run/
 .project
 .settings/
 .vscode
-/.idea/
