@@ -1,0 +1,260 @@
+# DapperSight
+
+**A lightweight, live and fully configurable Hytale HUD that tells you what you are looking at.**
+
+DapperSight adds a small panel to the Hytale HUD that names whatever is under your crosshair, whether that is a block, a creature or another player, and shows useful details about it. Players choose what appears, in which colours and where on screen, through an in-game settings interface or commands, while server administrators control the defaults and decide exactly which options players may change.
+
+## Highlights
+
+- Shows the name and picture of the block, creature or player under your crosshair
+- Current and maximum health of creatures and players
+- Block position, source (Hytale or the mod that adds it) and bench upgrade tier
+- Optional container contents, with an item grid (off by default)
+- Creature and player pictures drawn from their own models and skins, including creatures added by other mods
+- Creatures behind walls are never shown: the HUD follows what you can actually see
+- Panel that sizes itself to its content, so long names are never cut off
+- Freely positionable HUD that always stays fully on screen
+- Separate colours for every line, the background and the border
+- Live preview of your own HUD in the settings page
+- Per-player settings with persistent storage
+- Server-defined defaults for new and uncustomised players
+- One permission per setting and per colour; blocked controls are disabled
+- Separate player and administrator permission branches
+- Styled to match DapperMap
+
+## Integrations
+
+DapperSight supports integration with the following mods:
+- DapperMap - DapperSight uses the creature and player icons DapperMap has already made instead of drawing its own.
+- LuckPerms - The DapperSight permission structure supports configuration by LuckPerms.
+
+Both are optional. DapperSight is fully functional without them.
+
+## Using DapperSight
+
+DapperSight can be controlled in two ways:
+
+1. Run `/dappersight settings` to use the in-game settings interface.
+2. Use the individual `/dappersight` commands for direct changes.
+
+Commands can also be written as `/ds`.
+
+Running `/dappersight` without any subcommand shows whether your HUD is on and lists the commands.
+
+## Features
+
+### Look-at HUD
+
+Look at something and the HUD appears; look away and it disappears. Blocks are recognised from up to 5 blocks away, and creatures and players from up to 8.
+
+A creature or player in front of a block takes priority over the block. One that is hidden behind a block is not shown, while transparent blocks and real gaps, such as the space above a slab or beside a fence post, can be looked through.
+
+The HUD follows Hytale's own visibility rules: players who are spectating or hidden from you, and creatures the game hides from you, are never shown.
+
+Names appear in each player's own game language where Hytale or the mod provides a translation. DapperSight's own labels, settings page and commands are in English.
+
+### Information lines
+
+Each piece of information can be turned on or off separately:
+
+| Setting | Default | Shown for | Description |
+| --- | :---: | --- | --- |
+| **Icon** | On | Everything | A picture of the block, creature or player |
+| **Health** | On | Creatures and players | Current and maximum health |
+| **Position** | On | Blocks | The block's coordinates |
+| **Bench Tier** | On | Upgradable crafting benches | The bench's current upgrade tier |
+| **Block Source** | On | Blocks | `Hytale`, or the name of the mod that adds the block |
+| **Container Contents** | Off | Chests and other containers | What is inside, without opening it |
+
+### Creature and player icons
+
+Creatures are shown by a picture of their face, drawn by the server from the creature's own model and textures, so creatures added by other mods get pictures too. If a creature's model cannot be drawn, its in-game portrait is used, and failing that a disc showing its initials.
+
+Players are shown by a picture of their own head, built from their skin, with the helmet they are wearing. A helmet is not shown when its wearer has chosen to hide it and the world allows that.
+
+Each picture is made once per look, shared by every player and saved for the next server start. The first time a new creature is seen, its name appears straight away and its picture follows a moment later.
+
+When DapperMap is installed, DapperSight uses its icons instead, so they don't have to be drawn twice. This needs a DapperMap version that can share its icons; with an older one, DapperSight draws its own.
+
+### Container contents
+
+**Container Contents** shows how many slots of a container are used, and a grid of up to 16 different items with their amounts. Equal items in different slots are counted together, and any further items are summarised as `(+N more)`. A loot container that nobody has opened yet shows `Not opened yet`, because Hytale only creates its items when it is first opened.
+
+This setting is off by default, and only administrators may change it, because it shows what is inside **every** container, including other players' chests. An administrator can grant it to others with `dappersight.command.display.contents`, or turn it on for everyone in the server defaults.
+
+### HUD positioning
+
+The HUD can be positioned horizontally and vertically anywhere from 0% to 100% of the available screen area (default: top left). The settings page provides a grid of nine quick placement buttons as well as fine adjustment sliders. The HUD keeps a small margin from the screen edges and stays fully visible at any resolution and size.
+
+### Colour editor
+
+The in-game colour editor provides a live preview and lets players customise:
+
+| Colour | Command name | Default |
+| --- | --- | --- |
+| Title | `title` | `#B8AEFF` |
+| Health | `health` | `#F4F2FF` |
+| Position | `position` | `#F4F2FF` |
+| Bench Tier | `tier` | `#F4F2FF` |
+| Block Source | `source` | `#F4F2FF` |
+| Container Contents (including item amounts) | `contents` | `#F4F2FF` |
+| Background | `background` | `#111426` |
+| Border | `border` | `#7B6CFF` |
+
+The editor lists only the colours the player has permission to change. Resetting all colours leaves locked colours unchanged.
+
+Colours may also be changed with `/dappersight colour`, using hexadecimal `#RRGGBB` values.
+
+### In-game settings interface
+
+The settings interface is divided into three tabs:
+
+- **Settings:** Turn the whole HUD, and each piece of information, on or off
+- **Colours:** The colour editor
+- **Position:** Quick placement and fine adjustment
+
+The preview beside the settings is your own HUD, showing whatever you are looking at, or last looked at. It keeps following that while the page is open and shows every change straight away. If you haven't looked at anything yet, an example block is shown. The Position tab shows a miniature screen instead.
+
+**Apply** saves your changes; **Cancel** or closing the page discards them. **Reset to Defaults** puts the settings you may change back to the server defaults, ready for you to apply.
+
+If a player lacks permission for a setting, that control is disabled. Permission checks are also repeated on the server when changes are applied, so a hidden or forged UI event cannot alter a blocked setting.
+
+### Player settings and administrator defaults
+
+New players inherit the server defaults set by administrators. Simply joining does not create a personal settings file, so players who have never customised DapperSight continue to receive future changes to the server defaults.
+
+Once a player changes a setting, only the values that differ from the server defaults are saved for that player. Every other setting keeps following the server defaults.
+
+A setting that a player has no permission to change always follows the server default. If a permission is taken away, the player's own choice stops applying within about a second. It stays saved and returns if the permission is given back.
+
+Administrators change the server defaults with `/dappersight admin`, or with the **Admin Settings** button on their own settings page. The page has the same tabs, and changes reach online players straight away.
+
+## Commands
+
+The command is `/dappersight`, which can also be written as `/ds`.
+
+All DapperSight commands require a live player context because they operate on a player's HUD or open an in-game page. The administrator command is therefore run in-game by an authorised player rather than from the dedicated server console.
+
+### Player commands
+
+| Command | Description |
+| --- | --- |
+| `/dappersight` | Show whether your HUD is on, and list the commands |
+| `/dappersight on\|off` | Show or hide your HUD |
+| `/dappersight settings` | Open the settings page |
+| `/dappersight colour <name> <#RRGGBB>` | Change one colour, using a name from the table in **Colour editor** |
+
+Examples:
+
+```text
+/dappersight off
+/dappersight colour title #FFD966
+/ds colour border #5ADBD3
+```
+
+### Administrator command
+
+| Command | Description |
+| --- | --- |
+| `/dappersight admin` | Open the server defaults page |
+
+## Permissions
+
+DapperSight keeps player permissions and administrator access in separate branches:
+
+```text
+dappersight.command.<setting>
+dappersight.admin
+```
+
+Every setting and every colour has its own permission node. The same node controls the settings page and, where there is one, the matching command.
+
+This separation means that granting every player permission with `dappersight.command.*` never grants access to the server defaults.
+
+DapperSight permissions work with Hytale's built-in permission system and with LuckPerms.
+
+### Default permission behaviour
+
+Every player permission is granted through Hytale's default player group, except `display.contents`, which is granted to Hytale's operator group only. Server administrators can block features by explicitly denying their permission nodes through Hytale's permission system or a compatible provider such as LuckPerms.
+
+> **Note:** `dappersight.command.*` and `dappersight.command.display.*` include `display.contents`. Granting either lets players see inside every container, unless you also deny `dappersight.command.display.contents`.
+
+To block one setting:
+
+- **Hytale's built-in permissions:** add the node with a leading `-` (for example `-dappersight.command.display.health`).
+- **LuckPerms:** set the node to `false` (for example `/lp group default permission set dappersight.command.display.health false`).
+
+### Wildcards
+
+| Wildcard | Covers |
+| --- | --- |
+| `dappersight.command.display.*` | Every piece of information, including Container Contents |
+| `dappersight.command.colours.*` | Every colour |
+| `dappersight.command.*` | Every player-facing DapperSight command and setting (never admin) |
+
+### Player permission reference
+
+All player nodes start with `dappersight.command.`.
+
+**General**
+
+| Permission | Controls |
+| --- | --- |
+| `toggle` | `/dappersight on\|off` and the DapperSight HUD switch in the settings page |
+| `settings` | Opening the settings page |
+| `reset` | **Reset to Defaults** in the settings page |
+| `position` | Position tab |
+
+**Display**
+
+| Permission | Controls |
+| --- | --- |
+| `display.icon` | Icon |
+| `display.health` | Health |
+| `display.position` | Position |
+| `display.tier` | Bench Tier |
+| `display.source` | Block Source |
+| `display.contents` | Container Contents (operators only by default) |
+
+**Colours**
+
+| Permission | Controls |
+| --- | --- |
+| `colours.<name>` | Changing or resetting that colour in the colour editor and with `/dappersight colour`, for example `colours.title` or `colours.border` |
+
+The Colours tab and `/dappersight colour` are available when the player may change at least one colour.
+
+### Administrator permission
+
+Administrator access is controlled by one separate permission:
+
+```text
+dappersight.admin
+```
+
+This permission allows an in-game player to:
+
+- Open `/dappersight admin`
+- View and change every server default, including Container Contents
+- Reset the server defaults to the mod defaults
+
+The admin permission is granted to Hytale's operator group by default. If another permission provider is installed, the same node can be granted or denied through that provider.
+
+Granting `dappersight.command.*` does **not** grant `dappersight.admin`.
+
+## Saved files
+
+DapperSight keeps its files in its own data folder on the server:
+
+| File | Contents |
+| --- | --- |
+| `admin-defaults.json` | Server defaults that differ from the mod defaults |
+| `players/<uuid>.json` | One player's own changes |
+| `icon-cache/` | Creature and player pictures drawn by DapperSight (up to about 32 MB, tidied at each server start) |
+
+A settings file exists only while there is something to save, so a missing file simply means that the defaults are used. The icon cache can be deleted while the server is stopped; the pictures are drawn again when needed.
+
+## Requirements
+
+- Hytale server 0.8.3 or later
+- DapperMap (optional)

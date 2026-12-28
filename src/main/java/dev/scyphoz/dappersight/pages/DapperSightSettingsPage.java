@@ -1,0 +1,736 @@
+package dev.scyphoz.dappersight.pages;
+
+import com.hypixel.hytale.codec.Codec;
+import com.hypixel.hytale.codec.KeyedCodec;
+import com.hypixel.hytale.codec.builder.BuilderCodec;
+import com.hypixel.hytale.component.Ref;
+import com.hypixel.hytale.component.Store;
+import com.hypixel.hytale.protocol.Color;
+import com.hypixel.hytale.protocol.packets.interface_.CustomPageLifetime;
+import com.hypixel.hytale.protocol.packets.interface_.CustomUIEventBindingType;
+import com.hypixel.hytale.protocol.packets.interface_.Page;
+import com.hypixel.hytale.server.core.asset.type.item.config.Item;
+import com.hypixel.hytale.server.core.codec.protocol.ColorCodec;
+import com.hypixel.hytale.server.core.entity.entities.Player;
+import com.hypixel.hytale.server.core.entity.entities.player.pages.InteractiveCustomUIPage;
+import com.hypixel.hytale.server.core.ui.DropdownEntryInfo;
+import com.hypixel.hytale.server.core.ui.LocalizableString;
+import com.hypixel.hytale.server.core.ui.builder.EventData;
+import com.hypixel.hytale.server.core.ui.builder.UICommandBuilder;
+import com.hypixel.hytale.server.core.ui.builder.UIEventBuilder;
+import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
+import dev.scyphoz.dappersight.DapperSight;
+import dev.scyphoz.dappersight.config.HudSetting;
+import dev.scyphoz.dappersight.config.HudSettings;
+import dev.scyphoz.dappersight.hud.DapperSightHud;
+import dev.scyphoz.dappersight.hud.LookAtHudService;
+import dev.scyphoz.dappersight.hud.LookAtInfo;
+import dev.scyphoz.dappersight.hud.LookAtInfo.Line;
+import dev.scyphoz.dappersight.hud.LookAtInfo.Stack;
+import dev.scyphoz.dappersight.hud.LookAtResolver;
+import dev.scyphoz.dappersight.icons.EntityIcons;
+import dev.scyphoz.dappersight.permissions.DapperSightPermissions;
+import dev.scyphoz.dappersight.util.DapperSightUtil;
+
+import javax.annotation.Nonnull;
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * The settings page: Settings (what the HUD shows), Colours and Position, with
+ * a preview beside them. The same page edits either a player's own settings or,
+ * in admin mode, the server defaults that players inherit.
+ *
+ * <p>Every change goes into a draft that only Apply saves; closing the page any
+ * other way discards it. Controls a player lacks permission for are shown
+ * disabled, and Apply checks again before saving.
+ */
+public final class DapperSightSettingsPage extends InteractiveCustomUIPage<DapperSightSettingsPage.PageEvent> {
+
+    private enum Section {
+        SETTINGS("Settings", "Choose what the HUD shows about the thing you are looking at."),
+        COLOURS("Colours", "Give each part of the HUD its own colour."),
+        POSITION("Position", "Place the HUD on your screen and fine-tune where it sits.");
+
+        /** Name used in the UI file's element ids and in events. */
+        final String id;
+        final String description;
+
+        Section(String id, String description) {
+            this.id = id;
+            this.description = description;
+        }
+
+        String title() {
+            return id.toUpperCase(Locale.ROOT);
+        }
+    }
+
+    private static final String ACTIVE_TEXT = "#b8aeff";
+    private static final String IDLE_TEXT = "#7f89a3";
+    private static final String LOCKED_TEXT = "#555b6d";
+
+    /** The percentages offered by the 3x3 quick placement grid. */
+    private static final int[] PLACES = {0, 50, 100};
+    private static final String[][] PLACE_NAMES = {
+            {"TOP LEFT", "TOP", "TOP RIGHT"},
+            {"LEFT", "CENTRE", "RIGHT"},
+            {"BOTTOM LEFT", "BOTTOM", "BOTTOM RIGHT"}};
+
+    private static final String X_SLIDER = "#PositionSliders[0]";
+    private static final String Y_SLIDER = "#PositionSliders[1]";
+
+    private final PlayerRef playerRef;
+    private final boolean adminMode;
+    /** Admin mode only: opened from the player's own page, so closing goes back to it. */
+    private final boolean returnToPlayerPage;
+
+    private Section section = Section.SETTINGS;
+    private HudSetting selectedColour = HudSetting.TITLE_COLOUR;
+    /** Unsaved working copy of the settings. */
+    private HudSettings draft;
+
+    /**
+     * Shortest time between preview updates caused by the target changing. The server ignores
+     * clicks while a page update is on its way to the player, so these must stay rare.
+     */
+    private static final long LIVE_UPDATE_MS = 1000L;
+
+    /**
+     * What the preview shows: everything about the target, so a switch can show its line at
+     * once. Null until the page is built.
+     */
+    @Nullable
+    private LookAtInfo target;
+    private long lastLiveUpdate;
+
+    private DapperSightSettingsPage(PlayerRef playerRef, boolean adminMode, boolean returnToPlayerPage) {
+        super(playerRef, CustomPageLifetime.CanDismiss, PageEvent.CODEC);
+        this.playerRef = playerRef;
+        this.adminMode = adminMode;
+        this.returnToPlayerPage = returnToPlayerPage;
+        this.draft = saved();
+    }
+
+    /** The page for a player's own settings. */
+    public static DapperSightSettingsPage player(PlayerRef playerRef) {
+        return new DapperSightSettingsPage(playerRef, false, false);
+    }
+
+    /**
+     * The page for the server defaults.
+     *
+     * @param fromPlayerPage opened with the button on the player's own page, so
+     *                       closing it goes back there
+     */
+    public static DapperSightSettingsPage admin(PlayerRef playerRef, boolean fromPlayerPage) {
+        return new DapperSightSettingsPage(playerRef, true, fromPlayerPage);
+    }
+
+    /** The saved settings this page edits. */
+    private HudSettings saved() {
+        return adminMode ? DapperSight.settings().getServerDefaults()
+                : DapperSight.settings().allowed(playerRef);
+    }
+
+    /** What Reset goes back to: the mod's defaults for the server, the server's for a player. */
+    private HudSettings defaults() {
+        return adminMode ? HudSettings.MOD_DEFAULTS : DapperSight.settings().getServerDefaults();
+    }
+
+    private boolean isAdmin() {
+        return playerRef.hasPermission(DapperSightPermissions.ADMIN);
+    }
+
+    /** Whether this page may change a setting. Administrators may change every server default. */
+    private boolean mayChange(HudSetting setting) {
+        return adminMode || DapperSightPermissions.mayChange(playerRef, setting);
+    }
+
+    private boolean mayReset() {
+        return adminMode || playerRef.hasPermission(DapperSightPermissions.RESET);
+    }
+
+    private List<HudSetting> editableColours() {
+        return HudSetting.COLOURS.stream().filter(this::mayChange).toList();
+    }
+
+    // ─── Building the page ───────────────────────────────────────────────
+
+    @Override
+    public void build(@Nonnull Ref<EntityStore> ref, @Nonnull UICommandBuilder ui,
+                      @Nonnull UIEventBuilder events, @Nonnull Store<EntityStore> store) {
+        if (adminMode && !isAdmin()) return;
+        if (target == null) target = currentTarget(ref, store);
+        ui.append("Pages/DapperSightSettings.ui");
+
+        if (adminMode) {
+            ui.set("#Tagline.Text", "Server defaults: what every player starts with until they change it themselves.");
+            ui.set("#ResetLabel.Text", "RESET TO MOD DEFAULTS");
+            ui.set("#ApplyLabel.Style.TextColor", "#57db8b");
+        }
+
+        for (Section each : Section.values()) {
+            if (canOpen(each)) addButton(ui, events, "#Tab" + each.id + "Button", "tab", each.id);
+        }
+        buildColours(ui, events);
+        buildPosition(ui, events);
+        renderSettings(ui, events);
+        renderSection(ui);
+        renderPreview(ui);
+
+        if (mayReset()) {
+            addButton(ui, events, "#ResetButton", "reset", "");
+        } else {
+            ui.set("#ResetLabel.Style.TextColor", LOCKED_TEXT);
+        }
+        addButton(ui, events, "#CancelButton", "cancel", "");
+        // Apply also sends what the sliders and picker show at that moment, in case their last
+        // change event was dropped while the client was still handling a page update.
+        ui.append("#ApplyButton", "Pages/DapperSightButton.ui");
+        events.addEventBinding(CustomUIEventBindingType.Activating, "#ApplyButton[0]",
+                EventData.of("Action", "apply")
+                        .append("@X", X_SLIDER + " #ValueSlider.Value")
+                        .append("@Y", Y_SLIDER + " #ValueSlider.Value")
+                        .append("@Colour", "#ColourPicker.Color"), false);
+        if (!adminMode && isAdmin()) {
+            ui.set("#AdminFrame.Visible", true);
+            addButton(ui, events, "#AdminButton", "admin", "");
+        }
+    }
+
+    /** Fills an empty button group with the click target that carries the hover effect. */
+    private static void addButton(UICommandBuilder ui, UIEventBuilder events, String slot, String action,
+                                  String value) {
+        ui.append(slot, "Pages/DapperSightButton.ui");
+        events.addEventBinding(CustomUIEventBindingType.Activating, slot + "[0]",
+                EventData.of("Action", action).append("Value", value), false);
+    }
+
+    private void buildColours(UICommandBuilder ui, UIEventBuilder events) {
+        List<HudSetting> colours = editableColours();
+        if (colours.isEmpty()) return;
+        if (!colours.contains(selectedColour)) selectedColour = colours.getFirst();
+        ui.set("#ColourTarget.Entries", colours.stream()
+                .map(colour -> new DropdownEntryInfo(LocalizableString.fromString(colour.label), colour.key))
+                .toList());
+        ui.set("#ColourTarget.Value", selectedColour.key);
+        renderColour(ui);
+        events.addEventBinding(CustomUIEventBindingType.ValueChanged, "#ColourTarget",
+                EventData.of("Action", "colour_target").append("@Value", "#ColourTarget.Value"), false);
+        events.addEventBinding(CustomUIEventBindingType.ValueChanged, "#ColourPicker",
+                EventData.of("Action", "colour").append("@Colour", "#ColourPicker.Color"), false);
+        addButton(ui, events, "#ColourResetButton", "colour_reset", "");
+        addButton(ui, events, "#ColourResetAllButton", "colour_reset_all", "");
+    }
+
+    private void buildPosition(UICommandBuilder ui, UIEventBuilder events) {
+        boolean allowed = mayChange(HudSetting.POSITION_X);
+        HudSetting[] axes = {HudSetting.POSITION_X, HudSetting.POSITION_Y};
+        String[] sliders = {X_SLIDER, Y_SLIDER};
+        for (int i = 0; i < axes.length; i++) {
+            ui.append("#PositionSliders", "Pages/DapperSightSliderRow.ui");
+            ui.set(sliders[i] + " #RowLabel.Text", axes[i].label);
+            ui.set(sliders[i] + " #RowDescription.Text", axes[i].description);
+            if (allowed) {
+                events.addEventBinding(CustomUIEventBindingType.ValueChanged, sliders[i] + " #ValueSlider",
+                        EventData.of("Action", "slider").append("Value", axes[i].key)
+                                .append("@Number", sliders[i] + " #ValueSlider.Value"), false);
+            }
+        }
+        for (int row = 0; row < PLACES.length; row++) {
+            for (int column = 0; column < PLACES.length; column++) {
+                ui.set("#Place" + row + column + "Label.Text", PLACE_NAMES[row][column]);
+                if (allowed) addButton(ui, events, "#Place" + row + column + "Button", "place", row + "," + column);
+            }
+        }
+        renderPosition(ui, true);
+        renderPlaces(ui);
+    }
+
+    /** Rebuilds the Settings section's rows: the main switch, then one row per piece of information. */
+    private void renderSettings(UICommandBuilder ui, UIEventBuilder events) {
+        ui.clear("#SettingsList");
+        int index = 0;
+        for (HudSetting setting : HudSetting.TOGGLES) {
+            String row = "#SettingsList[" + index++ + "]";
+            boolean editable = mayChange(setting)
+                    && (setting == HudSetting.ENABLED || draft.isOn(HudSetting.ENABLED));
+            ui.append("#SettingsList", editable ? "Pages/DapperSightToggleRow.ui" : "Pages/DapperSightDisabledRow.ui");
+            ui.set(row + " #RowLabel.Text", setting.label);
+            ui.set(row + " #RowDescription.Text", setting.description);
+            if (editable) {
+                renderToggle(ui, row, setting);
+                ui.append(row + " #BtnSlot", "Pages/DapperSightToggleButton.ui");
+                events.addEventBinding(CustomUIEventBindingType.Activating, row + " #BtnSlot[0]",
+                        EventData.of("Action", "toggle").append("Value", setting.key), false);
+            } else {
+                ui.set(row + " #ValueLabel.Text", mayChange(setting) ? "HUD is off" : "Locked by server");
+            }
+            if (setting == HudSetting.ENABLED) {
+                ui.append("#SettingsList", "Pages/DapperSightSectionRow.ui");
+                ui.set("#SettingsList[" + index++ + "] #SectionLabel.Text", "INFORMATION");
+            }
+        }
+    }
+
+    /** Where a switch's row sits in the list built by {@link #renderSettings}. */
+    private static String toggleRow(HudSetting setting) {
+        int index = HudSetting.TOGGLES.indexOf(setting);
+        return "#SettingsList[" + (index == 0 ? 0 : index + 1) + "]"; // The heading follows the first row.
+    }
+
+    private void renderToggle(UICommandBuilder ui, String row, HudSetting setting) {
+        boolean on = draft.isOn(setting);
+        ui.set(row + " #ToggleOn.Visible", on);
+        ui.set(row + " #ToggleOff.Visible", !on);
+        ui.set(row + " #StateLabel.Text", on ? "ENABLED" : "DISABLED");
+    }
+
+    private boolean canOpen(Section target) {
+        return switch (target) {
+            case SETTINGS -> true;
+            case COLOURS -> !editableColours().isEmpty();
+            case POSITION -> mayChange(HudSetting.POSITION_X);
+        };
+    }
+
+    /** Shows the open section, or a notice in its place while the HUD is switched off. */
+    private void renderSection(UICommandBuilder ui) {
+        boolean usable = section == Section.SETTINGS || draft.isOn(HudSetting.ENABLED);
+        for (Section each : Section.values()) {
+            boolean active = each == section;
+            ui.set("#Tab" + each.id + "Active.Visible", active);
+            ui.set("#Tab" + each.id + "Label.Style.TextColor",
+                    active ? ACTIVE_TEXT : canOpen(each) ? IDLE_TEXT : LOCKED_TEXT);
+            ui.set("#" + each.id + "Section.Visible", active && usable);
+        }
+        ui.set("#SectionTitle.Text", section.title());
+        ui.set("#SectionDescription.Text", section.description);
+        ui.set("#SectionNotice.Visible", !usable);
+        ui.set("#SectionNotice.Text", "TURN ON THE DAPPERSIGHT HUD TO EDIT ITS " + section.title());
+    }
+
+    /** Points the colour editor at the selected colour. */
+    private void renderColour(UICommandBuilder ui) {
+        ui.set("#ColourDescription.Text", selectedColour.description);
+        ui.set("#ColourHex.Text", draft.hex(selectedColour));
+        ui.set("#ColourPicker.Color", draft.hex(selectedColour));
+    }
+
+    /** @param moveSliders false while the player is dragging one: it already shows its value */
+    private void renderPosition(UICommandBuilder ui, boolean moveSliders) {
+        int x = draft.get(HudSetting.POSITION_X);
+        int y = draft.get(HudSetting.POSITION_Y);
+        ui.set(X_SLIDER + " #ValueLabel.Text", x + "%");
+        ui.set(Y_SLIDER + " #ValueLabel.Text", y + "%");
+        ui.set("#PositionSummary.Text", PLACE_NAMES[nearestPlace(y)][nearestPlace(x)] + "   •   " + x + "% / " + y + "%");
+        if (moveSliders) {
+            ui.set(X_SLIDER + " #ValueSlider.Value", x);
+            ui.set(Y_SLIDER + " #ValueSlider.Value", y);
+        }
+    }
+
+    /** Highlights the quick placement button nearest the current position. */
+    private void renderPlaces(UICommandBuilder ui) {
+        int activeRow = nearestPlace(draft.get(HudSetting.POSITION_Y));
+        int activeColumn = nearestPlace(draft.get(HudSetting.POSITION_X));
+        for (int row = 0; row < PLACES.length; row++) {
+            for (int column = 0; column < PLACES.length; column++) {
+                boolean active = row == activeRow && column == activeColumn;
+                ui.set("#Place" + row + column + "Active.Visible", active);
+                ui.set("#Place" + row + column + "Label.Style.TextColor", active ? ACTIVE_TEXT : IDLE_TEXT);
+            }
+        }
+    }
+
+    /** Index in {@link #PLACES} of the stop nearest a percentage. */
+    private static int nearestPlace(int percent) {
+        return percent < 25 ? 0 : percent > 75 ? 2 : 1;
+    }
+
+    // ─── Preview ─────────────────────────────────────────────────────────
+
+    /** Space between the preview's frame and what it shows. */
+    private static final int PREVIEW_PADDING = 20;
+    /** Height of the "PREVIEW" title and the gap below it. */
+    private static final int PREVIEW_TITLE_HEIGHT = 34;
+    /** Widest preview: #PreviewStage in DapperSightSettings.ui (460) without the frame's padding. */
+    private static final int PREVIEW_WIDTH = 420;
+    /** Puts the frame in the middle of the stage. */
+    private static final HudSettings CENTRED = HudSettings.MOD_DEFAULTS
+            .with(HudSetting.POSITION_X, 50).with(HudSetting.POSITION_Y, 50);
+
+    /** Width and height of the Position preview's miniature screen. */
+    private static final int SCREEN_WIDTH = PREVIEW_WIDTH;
+    private static final int SCREEN_HEIGHT = 236;
+
+    /**
+     * Redraws the preview from the draft: the HUD for what the player is looking
+     * at, drawn by the real HUD's own code or, on Position, a miniature screen
+     * showing where it goes. Its frame takes the size of what is inside.
+     */
+    private void renderPreview(UICommandBuilder ui) {
+        StringBuilder content = new StringBuilder(4096);
+        int width;
+        int height;
+        if (!draft.isOn(HudSetting.ENABLED)) {
+            width = 200;
+            height = 60;
+            content.append("Label { Anchor: (Width: 200, Height: 60); Text: \"HUD IS OFF\"; Style: (FontSize: 10, "
+                    + "TextColor: #8491a4, HorizontalAlignment: Center, VerticalAlignment: Center); } ");
+        } else if (section == Section.POSITION) {
+            width = SCREEN_WIDTH;
+            height = SCREEN_HEIGHT;
+            appendScreen(content);
+        } else {
+            LookAtInfo info = shortened(target.limitedTo(draft));
+            if (info.face() != null) EntityIcons.send(playerRef, info.face());
+            width = DapperSightHud.boxWidth(info);
+            height = DapperSightHud.boxHeight(info);
+            content.append(DapperSightHud.boxMarkup(info, draft));
+        }
+
+        int frameWidth = width + PREVIEW_PADDING * 2;
+        int frameHeight = height + PREVIEW_TITLE_HEIGHT + PREVIEW_PADDING * 2;
+        String frame = "Group { Anchor: (Width: " + frameWidth + ", Height: " + frameHeight + "); "
+                + "Background: (TexturePath: \"Pages/DapperSightGlassPanel.png\", Border: 12); "
+                + "Padding: (Full: " + PREVIEW_PADDING + "); LayoutMode: Top; "
+                + "Label { Anchor: (Height: 14); Text: \"P R E V I E W\"; Style: (FontSize: 10, TextColor: #bdb4dd, "
+                + "HorizontalAlignment: Center, VerticalAlignment: Center); } "
+                + "Group { Anchor: (Height: " + (PREVIEW_TITLE_HEIGHT - 14) + "); } "
+                // The row lets the content keep its own width.
+                + "Group { Anchor: (Height: " + height + "); LayoutMode: Left; " + content + "} } ";
+        StringBuilder markup = new StringBuilder(4096);
+        DapperSightHud.appendPlaced(markup, CENTRED, frameHeight, frame);
+        ui.clear("#PreviewStage");
+        ui.appendInline("#PreviewStage", markup.toString());
+    }
+
+    /** The miniature screen: centre lines and a small stand-in for the HUD at its chosen place. */
+    private void appendScreen(StringBuilder markup) {
+        markup.append("Group { Anchor: (Width: ").append(SCREEN_WIDTH).append(", Height: ").append(SCREEN_HEIGHT)
+                .append("); Background: #0a0b18(0.87); Padding: (Full: 6); LayoutMode: Full; ");
+        markup.append("Group { Anchor: (Left: 203, Top: 0, Width: 1, Height: 224); Background: #5adbd3(0.2); } "
+                + "Group { Anchor: (Left: 0, Top: 111, Width: 408, Height: 1); Background: #5adbd3(0.2); } ");
+        StringBuilder box = new StringBuilder("Group { Anchor: (Width: 96, Height: 38); LayoutMode: Full; ");
+        DapperSightHud.appendFrame(box, draft);
+        appendBar(box, 12, 12, 14, 14, "#74758e");
+        appendBar(box, 32, 13, 50, 5, draft.hex(HudSetting.TITLE_COLOUR));
+        appendBar(box, 32, 22, 34, 3, draft.hex(HudSetting.POSITION_COLOUR));
+        box.append("} ");
+        DapperSightHud.appendPlaced(markup, draft, 38, box.toString());
+        markup.append("} ");
+    }
+
+    private static void appendBar(StringBuilder markup, int left, int top, int width, int height, String colour) {
+        markup.append("Group { Anchor: (Left: ").append(left).append(", Top: ").append(top).append(", Width: ")
+                .append(width).append(", Height: ").append(height).append("); Background: ").append(colour).append("; } ");
+    }
+
+    /** The same information with text too long for the preview panel cut short. The real HUD never cuts text. */
+    private static LookAtInfo shortened(LookAtInfo info) {
+        if (DapperSightHud.boxWidth(info) <= PREVIEW_WIDTH) return info;
+        String title = info.title();
+        List<Line> lines = new ArrayList<>(info.lines());
+        LookAtInfo result = info;
+        while (DapperSightHud.boxWidth(result) > PREVIEW_WIDTH && (title.length() > 8
+                || lines.stream().anyMatch(line -> line.text().length() > 8))) {
+            // Shorten whichever text is widest, one letter at a time.
+            int widest = -1;
+            int width = title.length() > 8 ? DapperSightHud.boxWidth(textOnly(title, null)) : 0;
+            for (int i = 0; i < lines.size(); i++) {
+                int lineWidth = lines.get(i).text().length() > 8
+                        ? DapperSightHud.boxWidth(textOnly("", lines.get(i))) : 0;
+                if (lineWidth > width) {
+                    width = lineWidth;
+                    widest = i;
+                }
+            }
+            if (widest < 0) {
+                title = cutOne(title);
+            } else {
+                lines.set(widest, new Line(lines.get(widest).colour(), cutOne(lines.get(widest).text())));
+            }
+            result = new LookAtInfo(title, info.iconItemId(), info.face(), List.copyOf(lines), info.contents());
+        }
+        return result;
+    }
+
+    private static LookAtInfo textOnly(String title, @Nullable Line line) {
+        return new LookAtInfo(title, null, null, line == null ? List.of() : List.of(line), List.of());
+    }
+
+    /** "Ancient Guardian" -> "Ancient Guardi..." -> "Ancient Guard..." */
+    private static String cutOne(String text) {
+        String kept = text.endsWith("...") ? text.substring(0, text.length() - 3) : text;
+        return kept.substring(0, kept.offsetByCodePoints(kept.length(), -1)).stripTrailing() + "...";
+    }
+
+    /**
+     * What to preview when the page opens: whatever is under the crosshair, else
+     * the last thing the player looked at, else a made-up block.
+     */
+    private LookAtInfo currentTarget(Ref<EntityStore> ref, Store<EntityStore> store) {
+        LookAtInfo info = LookAtResolver.describe(
+                LookAtResolver.find(ref, store, store), store, playerRef, HudSettings.SHOW_ALL);
+        LookAtResolver.Target last = info == null ? LookAtHudService.lastTarget(playerRef) : null;
+        if (last != null && LookAtResolver.isShownTo(ref, last, store)) {
+            info = LookAtResolver.describe(last, store, playerRef, HudSettings.SHOW_ALL);
+        }
+        return info != null ? info : exampleBlock();
+    }
+
+    /** Hands this page's target to the page replacing it, so the preview doesn't jump. */
+    private DapperSightSettingsPage keepingTarget(DapperSightSettingsPage next) {
+        next.target = target;
+        return next;
+    }
+
+    /** Whether it is time to look at the target again. */
+    public boolean wantsTarget() {
+        return target != null && System.currentTimeMillis() - lastLiveUpdate >= LIVE_UPDATE_MS;
+    }
+
+    /**
+     * Follows the target while the page is open: the game goes on, so a creature
+     * can lose health or walk away, and its picture may only just be ready.
+     * World thread, from the tick.
+     *
+     * @param info everything about what is under the crosshair now; null keeps
+     *             the last target, so the preview never goes empty
+     */
+    public void showTarget(@Nullable LookAtInfo info) {
+        if (info == null || info.equals(target)) return;
+        LookAtInfo before = target.limitedTo(draft);
+        target = info;
+        // Nothing to send when only hidden parts changed, or the preview isn't showing the target.
+        if (section == Section.POSITION || !draft.isOn(HudSetting.ENABLED)
+                || before.equals(info.limitedTo(draft))) {
+            return;
+        }
+        lastLiveUpdate = System.currentTimeMillis();
+        UICommandBuilder ui = new UICommandBuilder();
+        renderPreview(ui);
+        this.sendUpdate(ui, new UIEventBuilder(), false);
+    }
+
+    /** A made-up container that has every kind of block information. */
+    private static LookAtInfo exampleBlock() {
+        List<Stack> contents = new ArrayList<>();
+        addExampleItem(contents, "Rock_Stone", 64);
+        addExampleItem(contents, "Soil_Grass", 12);
+        addExampleItem(contents, "Ingredient_Bar_Copper", 5);
+        return new LookAtInfo("Example Block", existingItem("Rock_Marble"), null, List.of(
+                new Line(HudSetting.POSITION_COLOUR, "Position: 67, 123, 181"),
+                new Line(HudSetting.TIER_COLOUR, "Tier: 2"),
+                new Line(HudSetting.SOURCE_COLOUR, "Source: Hytale"),
+                new Line(HudSetting.CONTENTS_COLOUR, "Contents: 3 / 18 slots")), contents);
+    }
+
+    private static void addExampleItem(List<Stack> contents, String itemId, int quantity) {
+        if (existingItem(itemId) != null) contents.add(new Stack(itemId, quantity));
+    }
+
+    /** The item id, or null when this server has no such item. */
+    @Nullable
+    private static String existingItem(String itemId) {
+        return Item.getAssetMap().getAsset(itemId) != null ? itemId : null;
+    }
+
+    // ─── Events ──────────────────────────────────────────────────────────
+
+    /** Carries out one click or change. Only the parts of the page it affects are sent back. */
+    @Override
+    public void handleDataEvent(@Nonnull Ref<EntityStore> ref, @Nonnull Store<EntityStore> store,
+                                @Nonnull PageEvent event) {
+        if (adminMode && !isAdmin()) return; // Lost the permission while the page was open.
+        UICommandBuilder ui = new UICommandBuilder();
+        UIEventBuilder events = new UIEventBuilder();
+        switch (event.action) {
+            case "cancel" -> {
+                leave(ref, store);
+                return;
+            }
+            case "apply" -> {
+                apply(event);
+                leave(ref, store);
+                return;
+            }
+            case "admin" -> {
+                if (!adminMode && isAdmin()) open(ref, store, keepingTarget(admin(playerRef, true)));
+                return;
+            }
+            case "tab" -> openSection(ui, event.value);
+            case "toggle" -> toggle(ui, events, HudSetting.find(event.value));
+            case "colour_target" -> selectColour(ui, HudSetting.find(event.value));
+            case "colour" -> pickColour(ui, event.colour);
+            case "colour_reset" -> {
+                if (change(selectedColour, defaults().get(selectedColour))) {
+                    renderColour(ui);
+                    renderPreview(ui);
+                }
+            }
+            case "colour_reset_all" -> {
+                editableColours().forEach(colour -> change(colour, defaults().get(colour)));
+                renderColour(ui);
+                renderPreview(ui);
+            }
+            case "place" -> place(ui, event.value);
+            case "slider" -> slide(ui, HudSetting.find(event.value), event.number);
+            case "reset" -> reset(ui, events);
+            default -> { }
+        }
+        // The client waits for each page update, so an empty one is never sent.
+        if (ui.getCommands().length > 0 || events.getEvents().length > 0) {
+            this.sendUpdate(ui, events, false);
+        }
+    }
+
+    /** Changes one value in the draft. Returns false when it isn't permitted or is already that value. */
+    private boolean change(HudSetting setting, int value) {
+        if (!mayChange(setting)) return false;
+        HudSettings changed = draft.with(setting, value);
+        if (changed.equals(draft)) return false;
+        draft = changed;
+        return true;
+    }
+
+    private void openSection(UICommandBuilder ui, String id) {
+        for (Section each : Section.values()) {
+            if (!each.id.equals(id) || each == section || !canOpen(each)) continue;
+            // Position has its own preview; the other two share one.
+            boolean otherPreview = each == Section.POSITION || section == Section.POSITION;
+            section = each;
+            renderSection(ui);
+            if (otherPreview) renderPreview(ui);
+            return;
+        }
+    }
+
+    private void toggle(UICommandBuilder ui, UIEventBuilder events, @Nullable HudSetting setting) {
+        if (setting == null || setting.kind != HudSetting.Kind.TOGGLE
+                || setting != HudSetting.ENABLED && !draft.isOn(HudSetting.ENABLED)
+                || !change(setting, draft.isOn(setting) ? 0 : 1)) {
+            return;
+        }
+        if (setting == HudSetting.ENABLED) {
+            renderSettings(ui, events); // Every other row changes between usable and disabled.
+        } else {
+            renderToggle(ui, toggleRow(setting), setting);
+        }
+        renderPreview(ui);
+    }
+
+    private void selectColour(UICommandBuilder ui, @Nullable HudSetting colour) {
+        if (colour == null || colour == selectedColour || !editableColours().contains(colour)) return;
+        selectedColour = colour;
+        renderColour(ui);
+    }
+
+    private void pickColour(UICommandBuilder ui, @Nullable Color picked) {
+        if (picked == null || !change(selectedColour, DapperSightUtil.rgb(picked))) return;
+        ui.set("#ColourHex.Text", draft.hex(selectedColour)); // The picker already shows it.
+        renderPreview(ui);
+    }
+
+    private void place(UICommandBuilder ui, String rowAndColumn) {
+        if (!rowAndColumn.matches("[0-2],[0-2]")) return;
+        boolean moved = change(HudSetting.POSITION_Y, PLACES[rowAndColumn.charAt(0) - '0'])
+                | change(HudSetting.POSITION_X, PLACES[rowAndColumn.charAt(2) - '0']);
+        if (!moved) return;
+        renderPosition(ui, true);
+        renderPlaces(ui);
+        renderPreview(ui);
+    }
+
+    private void slide(UICommandBuilder ui, @Nullable HudSetting axis, @Nullable Integer percent) {
+        if (axis == null || axis.kind != HudSetting.Kind.PERCENT || percent == null) return;
+        int before = nearestPlace(draft.get(axis));
+        if (!change(axis, percent)) return;
+        renderPosition(ui, false);
+        if (nearestPlace(draft.get(axis)) != before) renderPlaces(ui);
+        renderPreview(ui);
+    }
+
+    /** Puts the draft back to its defaults, except for settings this player may not change. */
+    private void reset(UICommandBuilder ui, UIEventBuilder events) {
+        if (!mayReset()) return;
+        for (HudSetting setting : HudSetting.values()) change(setting, defaults().get(setting));
+        renderSettings(ui, events);
+        renderSection(ui);
+        renderColour(ui);
+        renderPosition(ui, true);
+        renderPlaces(ui);
+        renderPreview(ui);
+    }
+
+    /**
+     * Saves the draft. The HUD picks up new settings by itself on the next tick.
+     * Only permitted settings are copied over the saved ones, so a permission
+     * taken away while the page was open is respected.
+     */
+    private void apply(PageEvent event) {
+        if (draft.isOn(HudSetting.ENABLED)) {
+            if (event.x != null) change(HudSetting.POSITION_X, event.x);
+            if (event.y != null) change(HudSetting.POSITION_Y, event.y);
+            if (event.colour != null) change(selectedColour, DapperSightUtil.rgb(event.colour));
+        }
+        // Starts from everything the player chose, so choices they may not change now stay saved.
+        HudSettings result = adminMode ? saved() : DapperSight.settings().get(playerRef.getUuid());
+        for (HudSetting setting : HudSetting.values()) {
+            if (mayChange(setting)) result = result.with(setting, draft.get(setting));
+        }
+        if (adminMode) {
+            DapperSight.settings().saveServerDefaults(result);
+        } else {
+            DapperSight.settings().save(playerRef.getUuid(), result);
+        }
+    }
+
+    /** Closes the page, going back to the player's own page when this one was opened from there. */
+    private void leave(Ref<EntityStore> ref, Store<EntityStore> store) {
+        if (returnToPlayerPage) {
+            open(ref, store, keepingTarget(player(playerRef)));
+            return;
+        }
+        Player player = store.getComponent(ref, Player.getComponentType());
+        if (player != null) player.getPageManager().setPage(ref, store, Page.None);
+    }
+
+    private static void open(Ref<EntityStore> ref, Store<EntityStore> store, DapperSightSettingsPage page) {
+        Player player = store.getComponent(ref, Player.getComponentType());
+        if (player != null) player.getPageManager().openCustomPage(ref, store, page);
+    }
+
+    /** What the client sends for a click or change. Keys starting with "@" hold a control's current value. */
+    public static final class PageEvent {
+
+        public static final BuilderCodec<PageEvent> CODEC = BuilderCodec.builder(PageEvent.class, PageEvent::new)
+                .append(new KeyedCodec<>("Action", Codec.STRING, true),
+                        (event, value) -> event.action = value, event -> event.action).add()
+                .append(new KeyedCodec<>("Value", Codec.STRING, true),
+                        (event, value) -> event.value = value, event -> event.value).add()
+                .append(new KeyedCodec<>("@Value", Codec.STRING, true),
+                        (event, value) -> event.value = value, event -> null).add()
+                .append(new KeyedCodec<>("@Number", Codec.INTEGER, true),
+                        (event, value) -> event.number = value, event -> event.number).add()
+                .append(new KeyedCodec<>("@X", Codec.INTEGER, true),
+                        (event, value) -> event.x = value, event -> event.x).add()
+                .append(new KeyedCodec<>("@Y", Codec.INTEGER, true),
+                        (event, value) -> event.y = value, event -> event.y).add()
+                .append(new KeyedCodec<>("@Colour", new ColorCodec(), true),
+                        (event, value) -> event.colour = value, event -> event.colour).add()
+                .build();
+
+        private String action = "";
+        private String value = "";
+        private Integer number;
+        private Integer x;
+        private Integer y;
+        private Color colour;
+    }
+}

@@ -1,0 +1,11 @@
+// Transparent click target laid over a button's artwork: a bright outline appears
+// while the mouse is over it, and another colour while it is pressed.
+Button {
+  Anchor: (Full: 0);
+  Style: (
+    Default: (Background: #000000(0)),
+    Hovered: (Background: PatchStyle(TexturePath: "DapperSightButtonHover.png", Border: 11)),
+    Pressed: (Background: PatchStyle(TexturePath: "DapperSightButtonPressed.png", Border: 11)),
+    Disabled: (Background: #000000(0))
+  );
+}

@@ -1,0 +1,27 @@
+{
+    "Group": "Scyphoz",
+    "Name": "DapperSight",
+    "Version": "0.1.0",
+    "Description": "Shows a HUD with details of what you are looking at.",
+    "Authors": [
+        {
+            "Name": "Scyphoz",
+            "Email": "325493213+Scyphoz@users.noreply.github.com"
+        }
+    ],
+    "Website": "",
+    "DisabledByDefault": false,
+    "IncludesAssetPack": true,
+    "Dependencies": {
+        "Hytale:EntityModule": "*",
+        "Hytale:AssetModule": "*"
+    },
+    "OptionalDependencies": {
+        "Scyphoz:DapperMap": "*"
+    },
+    "ServerVersion": ">=0.8.3",
+    "Main": "dev.scyphoz.dappersight.DapperSight",
+    "UpdateChecker": {
+        "CurseForge": ""
+    }
+}

@@ -1,0 +1,10 @@
+// The same for the small on/off switches, which are too low for the outline: they brighten instead.
+Button {
+  Anchor: (Full: 0);
+  Style: (
+    Default: (Background: #000000(0)),
+    Hovered: (Background: #ffffff(0.18)),
+    Pressed: (Background: #ffffff(0.34)),
+    Disabled: (Background: #000000(0))
+  );
+}

@@ -1,0 +1,106 @@
+package dev.scyphoz.dappersight.config;
+
+import javax.annotation.Nullable;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Every DapperSight setting: how it is saved, its default, the permission node
+ * that guards it and how the settings page describes it. Adding a setting here
+ * is enough for it to be stored, inherited from the server defaults, guarded
+ * and (for switches and colours) listed on the settings page.
+ *
+ * <p>Default colours match DapperMap's Info Panel and map edge.
+ */
+public enum HudSetting {
+
+    ENABLED(Kind.TOGGLE, "enabled", 1, "toggle", "DapperSight HUD", "Show or hide the whole HUD."),
+    SHOW_ICON(Kind.TOGGLE, "show-icon", 1, "display.icon", "Icon",
+            "Show a picture of the block, creature or player you are looking at."),
+    SHOW_HEALTH(Kind.TOGGLE, "show-health", 1, "display.health", "Health",
+            "Show the current and maximum health of creatures and players."),
+    SHOW_POSITION(Kind.TOGGLE, "show-position", 1, "display.position", "Position",
+            "Show the coordinates of the block you are looking at."),
+    SHOW_TIER(Kind.TOGGLE, "show-tier", 1, "display.tier", "Bench Tier",
+            "Show the upgrade tier of crafting benches."),
+    SHOW_SOURCE(Kind.TOGGLE, "show-source", 1, "display.source", "Block Source",
+            "Show whether a block comes from Hytale or from a mod."),
+    // Off by default: it reveals what is in other players' containers too.
+    SHOW_CONTENTS(Kind.TOGGLE, "show-contents", 0, "display.contents", "Container Contents",
+            "Show what is inside chests and other containers without opening them."),
+
+    // Both axes are one choice to a player, so they share a node.
+    POSITION_X(Kind.PERCENT, "hud-x", 0, "position", "Horizontal Position", "Move the HUD left or right."),
+    POSITION_Y(Kind.PERCENT, "hud-y", 0, "position", "Vertical Position", "Move the HUD up or down."),
+
+    TITLE_COLOUR(Kind.COLOUR, "colour-title", 0x57D8D0, "colours.title", "Title",
+            "The name of what you are looking at."),
+    HEALTH_COLOUR(Kind.COLOUR, "colour-health", 0xF4F2FF, "colours.health", "Health", "The health line."),
+    POSITION_COLOUR(Kind.COLOUR, "colour-position", 0xF4F2FF, "colours.position", "Position", "The position line."),
+    TIER_COLOUR(Kind.COLOUR, "colour-tier", 0xF4F2FF, "colours.tier", "Bench Tier", "The bench tier line."),
+    SOURCE_COLOUR(Kind.COLOUR, "colour-source", 0xF4F2FF, "colours.source", "Block Source", "The block source line."),
+    CONTENTS_COLOUR(Kind.COLOUR, "colour-contents", 0xF4F2FF, "colours.contents", "Container Contents",
+            "The container line and the item amounts below it."),
+    BACKGROUND_COLOUR(Kind.COLOUR, "colour-background", 0x111426, "colours.background", "Background",
+            "The translucent HUD background."),
+    BORDER_COLOUR(Kind.COLOUR, "colour-border", 0x7B6CFF, "colours.border", "Border",
+            "The bright line around the HUD.");
+
+    public enum Kind { TOGGLE, PERCENT, COLOUR }
+
+    /** The colour settings, in the order the settings page lists them. */
+    public static final List<HudSetting> COLOURS = ofKind(Kind.COLOUR);
+    /** The on/off settings, in the order the settings page lists them. */
+    public static final List<HudSetting> TOGGLES = ofKind(Kind.TOGGLE);
+
+    public final Kind kind;
+    /** Name in settings files and page events. Changing one loses players' saved values. */
+    public final String key;
+    public final int defaultValue;
+    /** Permission node, below {@code dappersight.command.}. */
+    public final String permission;
+    public final String label;
+    public final String description;
+
+    HudSetting(Kind kind, String key, int defaultValue, String permission, String label, String description) {
+        this.kind = kind;
+        this.key = key;
+        this.defaultValue = defaultValue;
+        this.permission = permission;
+        this.label = label;
+        this.description = description;
+    }
+
+    /** The nearest value this setting allows. */
+    int clamp(int value) {
+        return switch (kind) {
+            case TOGGLE -> value == 0 ? 0 : 1;
+            case PERCENT -> Math.clamp(value, 0, 100);
+            case COLOUR -> value & 0xFFFFFF;
+        };
+    }
+
+    /** The setting with this key, or null. */
+    @Nullable
+    public static HudSetting find(@Nullable String key) {
+        for (HudSetting setting : values()) {
+            if (setting.key.equals(key)) return setting;
+        }
+        return null;
+    }
+
+    /** The colour named in {@code /dappersight colour <name>}, or null. */
+    @Nullable
+    public static HudSetting findColour(String name) {
+        return find("colour-" + name);
+    }
+
+    /** A colour's name in {@code /dappersight colour <name>}. */
+    public String colourName() {
+        return key.substring("colour-".length());
+    }
+
+    private static List<HudSetting> ofKind(Kind kind) {
+        return Arrays.stream(values()).filter(setting -> setting.kind == kind).toList();
+    }
+}

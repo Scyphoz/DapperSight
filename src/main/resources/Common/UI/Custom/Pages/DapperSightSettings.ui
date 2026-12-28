@@ -1,0 +1,150 @@
+$C = "../Common.ui";
+
+// Settings page, shared by players and (as the server defaults) administrators.
+// Layout follows DapperMap's: navigation, the open section, and a preview beside it.
+// Empty "...Button" groups receive DapperSightButton.ui, which adds the hover effect.
+$C.@PageOverlay {
+  LayoutMode: CenterMiddle;
+  Group #DapperSightShell {
+    Anchor: (Width: 1308, Height: 700);
+    Background: PatchStyle(TexturePath: "DapperSightGlassPanelDeep.png", Border: 14);
+    LayoutMode: Top;
+    Padding: (Left: 20, Right: 20, Top: 16, Bottom: 16);
+
+    Group { Anchor: (Height: 104); LayoutMode: Top; Padding: (Left: 8, Right: 8, Top: 8);
+      Label { Anchor: (Height: 58); Text: "DapperSight"; Style: (FontSize: 35, TextColor: #d2c5ff, HorizontalAlignment: Start, VerticalAlignment: Center); }
+      Label #Tagline { Anchor: (Height: 22); Text: "See what you are looking at, your way."; Style: (FontSize: 10, TextColor: #999abb, HorizontalAlignment: Start, VerticalAlignment: Center); }
+      Group { FlexWeight: 1; }
+      Group { Anchor: (Height: 1); Background: #615a78(0.54); }
+    }
+
+    Group { FlexWeight: 1; LayoutMode: Left; Padding: (Top: 16);
+      Group { Anchor: (Width: 200); LayoutMode: Top; Padding: (Right: 12);
+        Group { Anchor: (Height: 50); LayoutMode: Full;
+          Group #TabSettingsActive { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 11); }
+          Label #TabSettingsLabel { Anchor: (Left: 52, Top: 0, Width: 132, Height: 50); Text: "SETTINGS"; Style: (FontSize: 15, TextColor: #7f89a3, HorizontalAlignment: Start, VerticalAlignment: Center); }
+          AssetImage { Anchor: (Left: 24, Top: 15, Width: 20, Height: 20); AssetPath: "UI/Custom/Pages/DapperSightIconSettings.png"; }
+          Group #TabSettingsButton { Anchor: (Full: 0); LayoutMode: Full; }
+        }
+        Group { Anchor: (Height: 4); }
+        Group { Anchor: (Height: 50); LayoutMode: Full;
+          Group #TabColoursActive { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 11); Visible: false; }
+          Label #TabColoursLabel { Anchor: (Left: 52, Top: 0, Width: 132, Height: 50); Text: "COLOURS"; Style: (FontSize: 15, TextColor: #7f89a3, HorizontalAlignment: Start, VerticalAlignment: Center); }
+          AssetImage { Anchor: (Left: 24, Top: 15, Width: 20, Height: 20); AssetPath: "UI/Custom/Pages/DapperSightIconColours.png"; }
+          Group #TabColoursButton { Anchor: (Full: 0); LayoutMode: Full; }
+        }
+        Group { Anchor: (Height: 4); }
+        Group { Anchor: (Height: 50); LayoutMode: Full;
+          Group #TabPositionActive { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 11); Visible: false; }
+          Label #TabPositionLabel { Anchor: (Left: 52, Top: 0, Width: 132, Height: 50); Text: "POSITION"; Style: (FontSize: 15, TextColor: #7f89a3, HorizontalAlignment: Start, VerticalAlignment: Center); }
+          AssetImage { Anchor: (Left: 24, Top: 15, Width: 20, Height: 20); AssetPath: "UI/Custom/Pages/DapperSightIconPosition.png"; }
+          Group #TabPositionButton { Anchor: (Full: 0); LayoutMode: Full; }
+        }
+        Group { Anchor: (Height: 4); }
+        Group { Anchor: (Height: 14); }
+        Group { Anchor: (Height: 1); Background: #615a78(0.50); }
+        Group { FlexWeight: 1; }
+        Group #AdminFrame { Anchor: (Height: 40); Background: PatchStyle(TexturePath: "DapperSightGlassButton.png", Border: 10); LayoutMode: Full; Visible: false; Label #AdminLabel { Anchor: (Full: 0); Text: "ADMIN SETTINGS"; Style: (FontSize: 15, TextColor: #57db8b, HorizontalAlignment: Center, VerticalAlignment: Center); } Group #AdminButton { Anchor: (Full: 0); LayoutMode: Full; } }
+      }
+
+      Group { Anchor: (Width: 12); }
+      Group { FlexWeight: 1; LayoutMode: Top;
+        Group { FlexWeight: 1; LayoutMode: Left;
+          Group { FlexWeight: 1; Background: PatchStyle(TexturePath: "DapperSightGlassPanel.png", Border: 12); LayoutMode: Top; Padding: (Horizontal: 16, Top: 12, Bottom: 12);
+            Label #SectionTitle { Anchor: (Height: 32); Text: "SETTINGS"; Style: (FontSize: 20, TextColor: #d7ccff, HorizontalAlignment: Start, VerticalAlignment: Center); }
+            Label #SectionDescription { Anchor: (Height: 24); Style: (FontSize: 11, Wrap: true, TextColor: #aaa7c6, HorizontalAlignment: Start, VerticalAlignment: Center); }
+            Group { Anchor: (Height: 10); } Group { Anchor: (Height: 1); Background: #4f4a63(0.44); } Group { Anchor: (Height: 8); }
+
+            // SETTINGS: rows are added by the server.
+            Group #SettingsSection { FlexWeight: 1; LayoutMode: TopScrolling; ScrollbarStyle: $C.@DefaultScrollbarStyle; Padding: (Right: 4); Group #SettingsList { LayoutMode: Top; } }
+
+            // COLOURS
+            Group #ColoursSection { FlexWeight: 1; LayoutMode: Top; Visible: false;
+              Label { Anchor: (Height: 30); Text: "HUD COLOURS"; Style: (FontSize: 16, RenderBold: true, TextColor: #b9afff, HorizontalAlignment: Start, VerticalAlignment: Center); }
+              Label { Anchor: (Height: 32); Text: "Choose part of the HUD, then pick its colour."; Style: (FontSize: 11, Wrap: true, TextColor: #8f97af, HorizontalAlignment: Start, VerticalAlignment: Center); }
+              Group { Anchor: (Height: 8); }
+              Group { Anchor: (Height: 66); LayoutMode: Left; Padding: (Left: 2, Right: 2, Top: 6, Bottom: 6);
+                Group { FlexWeight: 5; LayoutMode: Top;
+                  Label { Anchor: (Height: 20); Text: "Element"; Style: (FontSize: 14, TextColor: #cdc7e6, HorizontalAlignment: Start, VerticalAlignment: Center); }
+                  Label #ColourDescription { Anchor: (Height: 32); Style: (FontSize: 11, Wrap: true, TextColor: #65d8d2, HorizontalAlignment: Start, VerticalAlignment: Start); }
+                }
+                Group { Anchor: (Width: 12); }
+                Group { FlexWeight: 3; LayoutMode: Top;
+                  Group { FlexWeight: 1; }
+                  Group { Anchor: (Height: 44); Background: PatchStyle(TexturePath: "DapperSightGlassControl.png", Border: 9); LayoutMode: Full; Padding: (Horizontal: 8, Vertical: 5); $C.@DropdownBox #ColourTarget { @Anchor = (Full: 0); ShowLabel: true; } }
+                  Group { FlexWeight: 1; }
+                }
+              }
+              Group { Anchor: (Height: 66); LayoutMode: Left; Padding: (Left: 2, Right: 2, Top: 6, Bottom: 6);
+                Group { FlexWeight: 5; LayoutMode: Top;
+                  Label { Anchor: (Height: 20); Text: "Colour"; Style: (FontSize: 14, TextColor: #cdc7e6, HorizontalAlignment: Start, VerticalAlignment: Center); }
+                  Label #ColourHex { Anchor: (Height: 32); Text: "#B8AEFF"; Style: (FontSize: 11, Wrap: true, TextColor: #65d8d2, HorizontalAlignment: Start, VerticalAlignment: Start); }
+                }
+                Group { Anchor: (Width: 12); }
+                Group { FlexWeight: 3; LayoutMode: Top;
+                  Group { FlexWeight: 1; }
+                  Group { Anchor: (Height: 44); Background: PatchStyle(TexturePath: "DapperSightGlassControl.png", Border: 9); LayoutMode: Full; Padding: (Horizontal: 8, Vertical: 5); ColorPickerDropdownBox #ColourPicker { Anchor: (Full: 0); Style: $C.@DefaultColorPickerDropdownBoxStyle; Color: #b8aeff; Format: Rgb; DisplayTextField: true; ResetTransparencyWhenChangingColor: true; } }
+                  Group { FlexWeight: 1; }
+                }
+              }
+              Group { Anchor: (Height: 8); }
+              Group { Anchor: (Height: 40); LayoutMode: Left;
+                Group #ColourResetFrame { FlexWeight: 1; Background: PatchStyle(TexturePath: "DapperSightGlassButton.png", Border: 10); LayoutMode: Full; Label #ColourResetLabel { Anchor: (Full: 0); Text: "RESET THIS COLOUR"; Style: (FontSize: 14, TextColor: #ffd16b, HorizontalAlignment: Center, VerticalAlignment: Center); } Group #ColourResetButton { Anchor: (Full: 0); LayoutMode: Full; } }
+                Group { Anchor: (Width: 8); }
+                Group #ColourResetAllFrame { FlexWeight: 1; Background: PatchStyle(TexturePath: "DapperSightGlassButton.png", Border: 10); LayoutMode: Full; Label #ColourResetAllLabel { Anchor: (Full: 0); Text: "RESET ALL COLOURS"; Style: (FontSize: 14, TextColor: #ffd16b, HorizontalAlignment: Center, VerticalAlignment: Center); } Group #ColourResetAllButton { Anchor: (Full: 0); LayoutMode: Full; } }
+              }
+            }
+
+            // POSITION
+            Group #PositionSection { FlexWeight: 1; LayoutMode: TopScrolling; ScrollbarStyle: $C.@DefaultScrollbarStyle; Padding: (Right: 4); Visible: false;
+              Label { Anchor: (Height: 30); Text: "QUICK PLACEMENT"; Style: (FontSize: 16, RenderBold: true, TextColor: #b9afff, HorizontalAlignment: Start, VerticalAlignment: Center); }
+              Label #PositionSummary { Anchor: (Height: 24); Style: (FontSize: 14, TextColor: #65d8d2, HorizontalAlignment: Start, VerticalAlignment: Center); }
+              Group { Anchor: (Height: 8); }
+              Group { Anchor: (Height: 40); LayoutMode: Left;
+                Group { FlexWeight: 1; Background: PatchStyle(TexturePath: "DapperSightGlassButton.png", Border: 9); LayoutMode: Full; Group #Place00Active { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 9); Visible: false; } Label #Place00Label { Anchor: (Full: 0); Style: (FontSize: 14, TextColor: #7f89a3, HorizontalAlignment: Center, VerticalAlignment: Center); } Group #Place00Button { Anchor: (Full: 0); LayoutMode: Full; } }
+                Group { Anchor: (Width: 6); }
+                Group { FlexWeight: 1; Background: PatchStyle(TexturePath: "DapperSightGlassButton.png", Border: 9); LayoutMode: Full; Group #Place01Active { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 9); Visible: false; } Label #Place01Label { Anchor: (Full: 0); Style: (FontSize: 14, TextColor: #7f89a3, HorizontalAlignment: Center, VerticalAlignment: Center); } Group #Place01Button { Anchor: (Full: 0); LayoutMode: Full; } }
+                Group { Anchor: (Width: 6); }
+                Group { FlexWeight: 1; Background: PatchStyle(TexturePath: "DapperSightGlassButton.png", Border: 9); LayoutMode: Full; Group #Place02Active { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 9); Visible: false; } Label #Place02Label { Anchor: (Full: 0); Style: (FontSize: 14, TextColor: #7f89a3, HorizontalAlignment: Center, VerticalAlignment: Center); } Group #Place02Button { Anchor: (Full: 0); LayoutMode: Full; } }
+              }
+              Group { Anchor: (Height: 6); }
+              Group { Anchor: (Height: 40); LayoutMode: Left;
+                Group { FlexWeight: 1; Background: PatchStyle(TexturePath: "DapperSightGlassButton.png", Border: 9); LayoutMode: Full; Group #Place10Active { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 9); Visible: false; } Label #Place10Label { Anchor: (Full: 0); Style: (FontSize: 14, TextColor: #7f89a3, HorizontalAlignment: Center, VerticalAlignment: Center); } Group #Place10Button { Anchor: (Full: 0); LayoutMode: Full; } }
+                Group { Anchor: (Width: 6); }
+                Group { FlexWeight: 1; Background: PatchStyle(TexturePath: "DapperSightGlassButton.png", Border: 9); LayoutMode: Full; Group #Place11Active { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 9); Visible: false; } Label #Place11Label { Anchor: (Full: 0); Style: (FontSize: 14, TextColor: #7f89a3, HorizontalAlignment: Center, VerticalAlignment: Center); } Group #Place11Button { Anchor: (Full: 0); LayoutMode: Full; } }
+                Group { Anchor: (Width: 6); }
+                Group { FlexWeight: 1; Background: PatchStyle(TexturePath: "DapperSightGlassButton.png", Border: 9); LayoutMode: Full; Group #Place12Active { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 9); Visible: false; } Label #Place12Label { Anchor: (Full: 0); Style: (FontSize: 14, TextColor: #7f89a3, HorizontalAlignment: Center, VerticalAlignment: Center); } Group #Place12Button { Anchor: (Full: 0); LayoutMode: Full; } }
+              }
+              Group { Anchor: (Height: 6); }
+              Group { Anchor: (Height: 40); LayoutMode: Left;
+                Group { FlexWeight: 1; Background: PatchStyle(TexturePath: "DapperSightGlassButton.png", Border: 9); LayoutMode: Full; Group #Place20Active { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 9); Visible: false; } Label #Place20Label { Anchor: (Full: 0); Style: (FontSize: 14, TextColor: #7f89a3, HorizontalAlignment: Center, VerticalAlignment: Center); } Group #Place20Button { Anchor: (Full: 0); LayoutMode: Full; } }
+                Group { Anchor: (Width: 6); }
+                Group { FlexWeight: 1; Background: PatchStyle(TexturePath: "DapperSightGlassButton.png", Border: 9); LayoutMode: Full; Group #Place21Active { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 9); Visible: false; } Label #Place21Label { Anchor: (Full: 0); Style: (FontSize: 14, TextColor: #7f89a3, HorizontalAlignment: Center, VerticalAlignment: Center); } Group #Place21Button { Anchor: (Full: 0); LayoutMode: Full; } }
+                Group { Anchor: (Width: 6); }
+                Group { FlexWeight: 1; Background: PatchStyle(TexturePath: "DapperSightGlassButton.png", Border: 9); LayoutMode: Full; Group #Place22Active { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 9); Visible: false; } Label #Place22Label { Anchor: (Full: 0); Style: (FontSize: 14, TextColor: #7f89a3, HorizontalAlignment: Center, VerticalAlignment: Center); } Group #Place22Button { Anchor: (Full: 0); LayoutMode: Full; } }
+              }
+              Group { Anchor: (Height: 16); }
+              Label { Anchor: (Height: 30); Text: "FINE ADJUSTMENT"; Style: (FontSize: 16, RenderBold: true, TextColor: #b9afff, HorizontalAlignment: Start, VerticalAlignment: Center); }
+              Group #PositionSliders { LayoutMode: Top; }
+            }
+
+            // Shown in place of a section that can't be used at the moment.
+            Label #SectionNotice { FlexWeight: 1; Visible: false; Style: (FontSize: 10, TextColor: #777d96, HorizontalAlignment: Center, VerticalAlignment: Center); }
+          }
+          Group { Anchor: (Width: 12); }
+          // The preview and its frame, which takes the size of what it shows. Filled by the server.
+          Group #PreviewStage { Anchor: (Width: 460); LayoutMode: Full; }
+        }
+        Group { Anchor: (Height: 12); }
+        Group { Anchor: (Height: 62); Background: PatchStyle(TexturePath: "DapperSightGlassPanelSoft.png", Border: 11); LayoutMode: Left; Padding: (Horizontal: 14, Vertical: 9);
+          Group #ResetFrame { Anchor: (Width: 220, Height: 42); Background: PatchStyle(TexturePath: "DapperSightGlassButton.png", Border: 10); LayoutMode: Full; Label #ResetLabel { Anchor: (Full: 0); Text: "RESET TO DEFAULTS"; Style: (FontSize: 15, TextColor: #ffd16b, HorizontalAlignment: Center, VerticalAlignment: Center); } Group #ResetButton { Anchor: (Full: 0); LayoutMode: Full; } }
+          Group { FlexWeight: 1; }
+          Group #CancelFrame { Anchor: (Width: 92, Height: 42); Background: PatchStyle(TexturePath: "DapperSightGlassButton.png", Border: 10); LayoutMode: Full; Label #CancelLabel { Anchor: (Full: 0); Text: "CANCEL"; Style: (FontSize: 15, TextColor: #b8aeff, HorizontalAlignment: Center, VerticalAlignment: Center); } Group #CancelButton { Anchor: (Full: 0); LayoutMode: Full; } }
+          Group { Anchor: (Width: 10); }
+          Group #ApplyFrame { Anchor: (Width: 108, Height: 42); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 10); LayoutMode: Full; Label #ApplyLabel { Anchor: (Full: 0); Text: "APPLY"; Style: (FontSize: 15, TextColor: #f0edff, HorizontalAlignment: Center, VerticalAlignment: Center); } Group #ApplyButton { Anchor: (Full: 0); LayoutMode: Full; } }
+        }
+      }
+    }
+  }
+}
+$C.@BackButton {}
