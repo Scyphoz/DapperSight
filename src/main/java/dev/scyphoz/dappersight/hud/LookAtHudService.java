@@ -3,6 +3,7 @@ package dev.scyphoz.dappersight.hud;
 import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.entity.entities.player.hud.HudManager;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
+import com.hypixel.hytale.protocol.packets.interface_.CustomHud;
 import dev.scyphoz.dappersight.config.HudSettings;
 import dev.scyphoz.dappersight.icons.EntityIcons;
 
@@ -100,6 +101,32 @@ public final class LookAtHudService {
     @Nullable
     public static LookAtResolver.Target lastTarget(PlayerRef playerRef) {
         return LAST_TARGETS.get(playerRef);
+    }
+
+    /**
+     * Clears every player's HUD, for plugin reload or unload while the server
+     * keeps running. With {@code sendToClients} each player is sent the same
+     * CustomHud clear that {@code HudManager.removeCustomHud} sends, so the
+     * HUD leaves their screen. That packet write is safe from any thread and
+     * never touches world-thread state, which shutdown needs. Mirrors
+     * DapperMap's shutdown clear; see docs/DECISIONS.md.
+     */
+    public static void clearAll(boolean sendToClients) {
+        if (sendToClients) {
+            for (PlayerRef playerRef : HUDS.keySet()) {
+                try {
+                    var handler = playerRef.getPacketHandler();
+                    if (handler != null) {
+                        handler.writeNoCache(new CustomHud(DapperSightHud.KEY, 0, true, null));
+                    }
+                } catch (RuntimeException gone) {
+                    // Player already left; nothing to clear for them.
+                }
+            }
+        }
+        HUDS.clear();
+        LAST_TARGETS.clear();
+        LAST_LOOKS.clear();
     }
 
     /**
