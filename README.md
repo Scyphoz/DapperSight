@@ -125,6 +125,8 @@ New players inherit the server defaults set by administrators. Simply joining do
 
 Once a player changes a setting, only the values that differ from the server defaults are saved for that player. Every other setting keeps following the server defaults.
 
+The server defaults are what a player inherits, not a limit on what they may choose. A setting a player has saved for themselves keeps their own value, even when an administrator later sets a different default. So an administrator who changes the defaults may still see their own HUD behave as they had it saved. What a player may change at all is decided by their permissions, not by the defaults.
+
 A setting that a player has no permission to change always follows the server default. If a permission is taken away, the player's own choice stops applying within about a second. It stays saved and returns if the permission is given back.
 
 Administrators change the server defaults with `/dappersight admin`, or with the **Admin Settings** button on their own settings page. The page has the same tabs, and changes reach online players straight away.

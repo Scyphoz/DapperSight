@@ -87,6 +87,9 @@ public class DapperSight extends JavaPlugin {
             serverStopping = true; // Universe unavailable: assume nothing to clear.
         }
         LookAtHudService.clearAll(!serverStopping);
+        // Writes queued for the settings I/O thread are finished here, so a
+        // reload never loses the last change a player made.
+        settings.shutdown();
         EntityIcons.stop();
     }
 

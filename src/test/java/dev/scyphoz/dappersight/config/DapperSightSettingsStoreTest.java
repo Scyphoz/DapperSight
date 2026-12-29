@@ -28,6 +28,25 @@ class DapperSightSettingsStoreTest {
         return Files.readString(file, StandardCharsets.UTF_8);
     }
 
+    /**
+     * Writes now happen on the settings I/O thread, so a save is not on disk
+     * the moment {@code save} returns. Tests wait for the queue to empty.
+     * Stops the store afterwards, which also drains anything left over.
+     */
+    private static void waitForWrites(DapperSightSettingsStore store) {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        while (store.hasPendingWrites() && System.nanoTime() < deadline) {
+            try {
+                Thread.sleep(2);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        store.shutdown();
+        assertFalse(store.hasPendingWrites(), "the queue should be empty once the writer has run");
+    }
+
     @Test
     void saveWritesOnlyTheDifference(@TempDir Path folder) throws IOException {
         DapperSightSettingsStore store = new DapperSightSettingsStore(folder);
@@ -35,6 +54,7 @@ class DapperSightSettingsStoreTest {
                 .with(HudSetting.POSITION_X, 25)
                 .with(HudSetting.TITLE_COLOUR, 0x123456);
         store.save(PLAYER, changed);
+        waitForWrites(store);
 
         Path file = folder.resolve("players").resolve(PLAYER + ".json");
         assertTrue(Files.exists(file), "a changed player should have a file");
@@ -58,10 +78,12 @@ class DapperSightSettingsStoreTest {
         DapperSightSettingsStore store = new DapperSightSettingsStore(folder);
         store.save(PLAYER, HudSettings.MOD_DEFAULTS.with(HudSetting.POSITION_X, 50));
         Path file = folder.resolve("players").resolve(PLAYER + ".json");
+        waitForWrites(store);
         assertTrue(Files.exists(file));
 
         // Reset to the defaults: difference is empty, so the file is deleted.
         store.save(PLAYER, HudSettings.MOD_DEFAULTS);
+        waitForWrites(store);
         assertFalse(Files.exists(file), "a player who matches the defaults should have no file");
     }
 
@@ -69,6 +91,7 @@ class DapperSightSettingsStoreTest {
     void adminDefaultsSaveAsDifferenceFromModDefaults(@TempDir Path folder) throws IOException {
         DapperSightSettingsStore store = new DapperSightSettingsStore(folder);
         store.saveServerDefaults(HudSettings.MOD_DEFAULTS.with(HudSetting.SHOW_HEALTH, 0));
+        waitForWrites(store);
 
         Path file = folder.resolve("admin-defaults.json");
         assertTrue(Files.exists(file));
@@ -76,6 +99,7 @@ class DapperSightSettingsStoreTest {
 
         // Back to mod defaults: file deleted, defaults equal the mod's again.
         store.saveServerDefaults(HudSettings.MOD_DEFAULTS);
+        waitForWrites(store);
         assertFalse(Files.exists(file));
         assertEquals(HudSettings.MOD_DEFAULTS, store.getServerDefaults());
     }
@@ -156,5 +180,64 @@ class DapperSightSettingsStoreTest {
         // The existing per-player file is left alone.
         assertTrue(body(players.resolve(player + ".json")).contains("\"hud-x\": 10"));
         assertFalse(body(players.resolve(player + ".json")).contains("colour-title"));
+    }
+
+    /** Several changes before the writer runs collapse into one write of the last values. */
+    @Test
+    void rapidChangesCollapseIntoOneWriteOfTheLastValues(@TempDir Path folder) throws IOException {
+        DapperSightSettingsStore store = new DapperSightSettingsStore(folder);
+        store.save(PLAYER, HudSettings.MOD_DEFAULTS.with(HudSetting.POSITION_X, 10));
+        store.save(PLAYER, HudSettings.MOD_DEFAULTS.with(HudSetting.POSITION_X, 20));
+        store.save(PLAYER, HudSettings.MOD_DEFAULTS.with(HudSetting.POSITION_X, 30));
+
+        // Whatever the writer picked up by now, the memory holds the last change.
+        assertEquals(30, store.get(PLAYER).get(HudSetting.POSITION_X));
+        waitForWrites(store);
+
+        String text = body(folder.resolve("players").resolve(PLAYER + ".json"));
+        assertTrue(text.contains("\"hud-x\": 30"), text);
+        assertFalse(text.contains("\"hud-x\": 10"), text);
+        assertFalse(text.contains("\"hud-x\": 20"), text);
+    }
+
+    /**
+     * A change made while a write is already in progress must still reach the
+     * file. The writer takes the queued entry and writes it together, so a
+     * later change cannot be overtaken and left stranded in the queue. This is
+     * the race behind the background colour showing the border's value.
+     */
+    @Test
+    void aChangeDuringAWriteIsNotLost(@TempDir Path folder) throws IOException {
+        DapperSightSettingsStore store = new DapperSightSettingsStore(folder);
+        Path file = folder.resolve("players").resolve(PLAYER + ".json");
+        store.save(PLAYER, HudSettings.MOD_DEFAULTS.with(HudSetting.POSITION_X, 10));
+        waitForWrites(store);
+        assertTrue(Files.exists(file));
+
+        // Save again, and immediately again with different colours, so the
+        // second change lands while the first write is still running.
+        store.save(PLAYER, HudSettings.MOD_DEFAULTS
+                .with(HudSetting.BACKGROUND_COLOUR, 0xAA0000)
+                .with(HudSetting.BORDER_COLOUR, 0x0000BB));
+        waitForWrites(store);
+
+        HudSettings loaded = new DapperSightSettingsStore(folder).get(PLAYER);
+        assertEquals(0xAA0000, loaded.get(HudSetting.BACKGROUND_COLOUR));
+        assertEquals(0x0000BB, loaded.get(HudSetting.BORDER_COLOUR));
+    }
+
+    /**
+     * A queued save survives a plugin reload: shutdown drains what is still
+     * waiting, so the last change is not lost.
+     */
+    @Test
+    void shutdownDrainsQueuedWrites(@TempDir Path folder) throws IOException {
+        DapperSightSettingsStore store = new DapperSightSettingsStore(folder);
+        store.save(PLAYER, HudSettings.MOD_DEFAULTS.with(HudSetting.POSITION_Y, 42));
+        // No waiting: shutdown() itself must write whatever is still queued.
+        store.shutdown();
+
+        HudSettings reloaded = new DapperSightSettingsStore(folder).get(PLAYER);
+        assertEquals(42, reloaded.get(HudSetting.POSITION_Y));
     }
 }
