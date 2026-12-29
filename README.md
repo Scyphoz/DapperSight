@@ -256,5 +256,5 @@ A settings file exists only while there is something to save, so a missing file 
 
 ## Requirements
 
-- Hytale server 0.8.3 or later
+- Hytale server 0.8.0 or later
 - DapperMap (optional)
