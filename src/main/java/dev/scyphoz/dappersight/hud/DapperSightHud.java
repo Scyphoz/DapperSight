@@ -152,9 +152,17 @@ public class DapperSightHud extends CustomUIHud {
             ui.set(ROOT + " #Title.Text", singleLine(to.title()));
         }
         for (int i = 0; i < to.lines().size(); i++) {
-            String text = to.lines().get(i).text();
-            if (!text.equals(from.lines().get(i).text())) {
-                ui.set(ROOT + " #Line" + i + ".Text", singleLine(text));
+            Line after = to.lines().get(i);
+            Line before = from.lines().get(i);
+            // The leading words and the data are separate labels, so each is
+            // updated on its own when either changes.
+            String label = singleLine(after.prefix());
+            if (!label.isEmpty() && !label.equals(singleLine(before.prefix()))) {
+                ui.set(ROOT + " #Line" + i + "Label.Text", label);
+            }
+            String text = singleLine(after.text());
+            if (!text.equals(singleLine(before.text()))) {
+                ui.set(ROOT + " #Line" + i + "Text.Text", text);
             }
         }
         for (int i = 0; i < to.contents().size(); i++) {
@@ -251,8 +259,21 @@ public class DapperSightHud extends CustomUIHud {
         int lineHeight = size(LINE_HEIGHT, settings);
         for (int i = 0; i < info.lines().size(); i++) {
             Line line = info.lines().get(i);
-            appendLabel(markup, "Line" + i, line.text(), lineHeight, size(LINE_FONT_SIZE, settings),
+            String label = singleLine(line.prefix());
+            if (label.isEmpty()) {
+                // No words of its own: the whole line is one label, as before.
+                appendLabel(markup, "Line" + i + "Text", line.text(), lineHeight, size(LINE_FONT_SIZE, settings),
+                        settings.hex(line.colour()));
+                continue;
+            }
+            // The leading words and the data are separate labels, so they can have
+            // different colours (the label's own colour setting, then the line's).
+            markup.append("Group { Anchor: (Height: ").append(lineHeight).append("); LayoutMode: Left; ");
+            appendLabel(markup, "Line" + i + "Label", label, lineHeight, size(LINE_FONT_SIZE, settings),
+                    settings.hex(LookAtInfo.labelColourFor(line.colour())));
+            appendLabel(markup, "Line" + i + "Text", line.text(), lineHeight, size(LINE_FONT_SIZE, settings),
                     settings.hex(line.colour()));
+            markup.append("} ");
         }
         markup.append("} } ");
 
@@ -335,7 +356,9 @@ public class DapperSightHud extends CustomUIHud {
         int text = TextWidth.of(info.title(), fontSize);
         for (Line line : info.lines()) {
             // Measured at the size the client draws it, so the box still fits its words.
-            text = Math.max(text, TextWidth.of(line.text(), size(LINE_FONT_SIZE, settings)));
+            // The label and the data are drawn as two labels side by side, so the
+            // box must fit their combined width, not the data alone.
+            text = Math.max(text, TextWidth.of(line.prefix() + line.text(), size(LINE_FONT_SIZE, settings)));
         }
         int main = text + (info.hasPicture() ? size(ICON_SIZE + ICON_GAP, settings) : 0);
         int contents = Math.min(info.contents().size(), CONTENTS_PER_ROW) * size(CELL_SIZE, settings);

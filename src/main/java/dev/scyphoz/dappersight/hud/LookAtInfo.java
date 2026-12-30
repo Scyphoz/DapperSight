@@ -20,8 +20,17 @@ import java.util.List;
 public record LookAtInfo(String title, @Nullable String iconItemId, @Nullable EntityIcons.Icon face,
                          List<Line> lines, List<Stack> contents) {
 
-    /** One information line and the setting that holds its colour. */
-    public record Line(HudSetting colour, String text) {
+    /**
+     * One information line: its leading words (drawn in the label colour setting
+     * of {@code colour}, when they are not blank), the data after them, and the
+     * setting holding the data's colour.
+     */
+    public record Line(HudSetting colour, String label, String text) {
+
+        /** The words before the colon, always ending in it, such as "Position: ". */
+        public String prefix() {
+            return label == null ? "" : label;
+        }
     }
 
     /** An item in a container and how many there are of it. */
@@ -51,6 +60,22 @@ public record LookAtInfo(String title, @Nullable String iconItemId, @Nullable En
     /** Whether there is a picture beside the title. */
     boolean hasPicture() {
         return iconItemId != null || face != null;
+    }
+
+    /**
+     * The setting holding the label colour of a line's colour setting: the words
+     * before the colon, drawn in their own colour. Every line colour has one, so
+     * the label and the data can differ; the title needs none.
+     */
+    public static HudSetting labelColourFor(HudSetting colour) {
+        return switch (colour) {
+            case POSITION_COLOUR -> HudSetting.POSITION_LABEL_COLOUR;
+            case TIER_COLOUR -> HudSetting.TIER_LABEL_COLOUR;
+            case SOURCE_COLOUR -> HudSetting.SOURCE_LABEL_COLOUR;
+            case CONTENTS_COLOUR -> HudSetting.CONTENTS_LABEL_COLOUR;
+            case HEALTH_COLOUR -> HudSetting.HEALTH_LABEL_COLOUR;
+            default -> throw new IllegalArgumentException("Not a line colour: " + colour);
+        };
     }
 
     /**

@@ -224,8 +224,8 @@ public final class LookAtResolver {
             EntityStatMap stats = store.getComponent(entity, EntityStatMap.getComponentType());
             EntityStatValue health = stats == null ? null : stats.get(EntityStatType.getAssetMap().getIndex("Health"));
             if (health != null) {
-                lines.add(new Line(HudSetting.HEALTH_COLOUR, "Health: %d / %d".formatted(
-                        Math.round(health.get()), Math.round(health.getMax()))));
+                lines.add(new Line(HudSetting.HEALTH_COLOUR, "Health: ",
+                        "%d / %d".formatted(Math.round(health.get()), Math.round(health.getMax()))));
             }
         }
         EntityIcons.Icon face = settings.isOn(HudSetting.SHOW_ICON)
@@ -258,8 +258,8 @@ public final class LookAtResolver {
         List<Line> lines = new ArrayList<>();
         List<Stack> contents = new ArrayList<>();
         if (settings.isOn(HudSetting.SHOW_POSITION)) {
-            lines.add(new Line(HudSetting.POSITION_COLOUR,
-                    "Position: %d, %d, %d".formatted(target.x, target.y, target.z)));
+            lines.add(new Line(HudSetting.POSITION_COLOUR, "Position: ",
+                    "%d, %d, %d".formatted(target.x, target.y, target.z)));
         }
         if (settings.isOn(HudSetting.SHOW_TIER)) {
             addBenchTier(lines, chunkStore, base, block);
@@ -267,7 +267,7 @@ public final class LookAtResolver {
         if (settings.isOn(HudSetting.SHOW_SOURCE)) {
             String source = sourceOf(block, item);
             if (source != null) {
-                lines.add(new Line(HudSetting.SOURCE_COLOUR, "Source: " + source));
+                lines.add(new Line(HudSetting.SOURCE_COLOUR, "Source: ", source));
             }
         }
         if (settings.isOn(HudSetting.SHOW_CONTENTS)) {
@@ -306,7 +306,7 @@ public final class LookAtResolver {
         }
         boolean upgradable = block.getBench() == null || block.getBench().getTierLevel(1) != null;
         if (upgradable || bench.getTierLevel() > 1) {
-            lines.add(new Line(HudSetting.TIER_COLOUR, "Tier: " + bench.getTierLevel()));
+            lines.add(new Line(HudSetting.TIER_COLOUR, "Tier: ", Integer.toString(bench.getTierLevel())));
         }
     }
 
@@ -343,12 +343,12 @@ public final class LookAtResolver {
             totals.merge(stack.getItemId(), (long) stack.getQuantity(), Long::sum);
         }
 
-        String summary = used > 0 ? "Contents: %d / %d slots".formatted(used, slots)
-                : unopened ? "Contents: Not opened yet" : "Contents: Empty";
+        String summary = used > 0 ? "%d / %d slots".formatted(used, slots)
+                : unopened ? "Not opened yet" : "Empty";
         if (totals.size() > MAX_CONTENTS) {
             summary += " (+%d more)".formatted(totals.size() - MAX_CONTENTS);
         }
-        lines.add(new Line(HudSetting.CONTENTS_COLOUR, summary));
+        lines.add(new Line(HudSetting.CONTENTS_COLOUR, "Contents: ", summary));
         totals.entrySet().stream().limit(MAX_CONTENTS)
                 .forEach(entry -> contents.add(new Stack(entry.getKey(), entry.getValue())));
     }

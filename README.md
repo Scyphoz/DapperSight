@@ -14,7 +14,7 @@ DapperSight adds a small panel to the Hytale HUD that names whatever is under yo
 - Creatures behind walls are never shown: the HUD follows what you can actually see
 - Panel that sizes itself to its content, so long names are never cut off
 - Freely positionable HUD that always stays fully on screen
-- Separate colours for every line, the background and the border
+- Separate colours for every line, each line's label, the background and the border
 - Live preview of your own HUD in the settings page
 - Per-player settings with persistent storage
 - Server-defined defaults for new and uncustomised players
@@ -98,12 +98,19 @@ The in-game colour editor provides a live preview and lets players customise:
 | --- | --- | --- |
 | Title | `title` | `#57D8D0` |
 | Health | `health` | `#F4F2FF` |
+| Health Label | `health-label` | `#F4F2FF` |
 | Position | `position` | `#F4F2FF` |
+| Position Label | `position-label` | `#F4F2FF` |
 | Bench Tier | `tier` | `#F4F2FF` |
+| Bench Tier Label | `tier-label` | `#F4F2FF` |
 | Block Source | `source` | `#F4F2FF` |
+| Block Source Label | `source-label` | `#F4F2FF` |
 | Container Contents (including item amounts) | `contents` | `#F4F2FF` |
+| Container Contents Label | `contents-label` | `#F4F2FF` |
 | Background | `background` | `#111426` |
 | Border | `border` | `#7B6CFF` |
+
+The **Label** colours are the words at the start of each information line, such as `Position:`. They start out matching the line's own colour, so giving a Label a different colour makes those words stand apart from the data that follows.
 
 The editor lists only the colours the player has permission to change. Resetting all colours leaves locked colours unchanged.
 

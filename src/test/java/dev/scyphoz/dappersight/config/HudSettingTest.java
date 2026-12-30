@@ -1,5 +1,6 @@
 package dev.scyphoz.dappersight.config;
 
+import dev.scyphoz.dappersight.hud.LookAtInfo;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,6 +50,29 @@ class HudSettingTest {
         assertEquals(110, HudSetting.nearestScaleStop(114)); // Nearer to 110 than 125
         assertEquals(75, HudSetting.nearestScaleStop(-100));
         assertEquals(160, HudSetting.nearestScaleStop(1000));
+    }
+
+    @Test
+    void everyLineColourHasItsOwnLabelColour() {
+        // The words before the colon on each line are drawn in their own colour,
+        // so every line colour must map to a distinct label colour setting.
+        assertSame(HudSetting.POSITION_LABEL_COLOUR,
+                LookAtInfo.labelColourFor(HudSetting.POSITION_COLOUR));
+        assertSame(HudSetting.TIER_LABEL_COLOUR,
+                LookAtInfo.labelColourFor(HudSetting.TIER_COLOUR));
+        assertSame(HudSetting.SOURCE_LABEL_COLOUR,
+                LookAtInfo.labelColourFor(HudSetting.SOURCE_COLOUR));
+        assertSame(HudSetting.CONTENTS_LABEL_COLOUR,
+                LookAtInfo.labelColourFor(HudSetting.CONTENTS_COLOUR));
+        assertSame(HudSetting.HEALTH_LABEL_COLOUR,
+                LookAtInfo.labelColourFor(HudSetting.HEALTH_COLOUR));
+    }
+
+    @Test
+    void labelColoursAreTheirOwnKindAndNamedByTheirKey() {
+        assertEquals(HudSetting.Kind.COLOUR, HudSetting.POSITION_LABEL_COLOUR.kind);
+        assertEquals("position-label", HudSetting.POSITION_LABEL_COLOUR.colourName());
+        assertEquals("contents-label", HudSetting.CONTENTS_LABEL_COLOUR.colourName());
     }
 
     @Test

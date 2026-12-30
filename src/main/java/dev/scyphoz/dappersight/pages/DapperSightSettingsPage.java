@@ -495,7 +495,8 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
             if (widest < 0) {
                 title = cutOne(title);
             } else {
-                lines.set(widest, new Line(lines.get(widest).colour(), cutOne(lines.get(widest).text())));
+                Line line = lines.get(widest);
+                lines.set(widest, new Line(line.colour(), line.prefix(), cutOne(line.text())));
             }
             result = new LookAtInfo(title, info.iconItemId(), info.face(), List.copyOf(lines), info.contents());
         }
@@ -567,10 +568,10 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
         addExampleItem(contents, "Soil_Grass", 12);
         addExampleItem(contents, "Ingredient_Bar_Copper", 5);
         return new LookAtInfo("Example Block", existingItem("Rock_Marble"), null, List.of(
-                new Line(HudSetting.POSITION_COLOUR, "Position: 67, 123, 181"),
-                new Line(HudSetting.TIER_COLOUR, "Tier: 2"),
-                new Line(HudSetting.SOURCE_COLOUR, "Source: Hytale"),
-                new Line(HudSetting.CONTENTS_COLOUR, "Contents: 3 / 18 slots")), contents);
+                new Line(HudSetting.POSITION_COLOUR, "Position: ", "67, 123, 181"),
+                new Line(HudSetting.TIER_COLOUR, "Tier: ", "2"),
+                new Line(HudSetting.SOURCE_COLOUR, "Source: ", "Hytale"),
+                new Line(HudSetting.CONTENTS_COLOUR, "Contents: ", "3 / 18 slots")), contents);
     }
 
     private static void addExampleItem(List<Stack> contents, String itemId, int quantity) {

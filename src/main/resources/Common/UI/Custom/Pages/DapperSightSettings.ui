@@ -55,7 +55,7 @@ $C.@PageOverlay {
             Label #SectionDescription { Anchor: (Height: 24); Style: (FontSize: 11, Wrap: true, TextColor: #aaa7c6, HorizontalAlignment: Start, VerticalAlignment: Center); }
             Group { Anchor: (Height: 10); } Group { Anchor: (Height: 1); Background: #4f4a63(0.44); } Group { Anchor: (Height: 8); }
 
-            // SETTINGS: rows are added by the server.
+            // SETTINGS: rows are added by the server, including the Interface Scale row.
             Group #SettingsSection { FlexWeight: 1; LayoutMode: TopScrolling; ScrollbarStyle: $C.@DefaultScrollbarStyle; Padding: (Right: 4); Group #SettingsList { LayoutMode: Top; } }
 
             // COLOURS
