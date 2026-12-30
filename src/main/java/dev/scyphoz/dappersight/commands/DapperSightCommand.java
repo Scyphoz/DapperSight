@@ -6,6 +6,8 @@ import com.hypixel.hytale.server.core.Message;
 import com.hypixel.hytale.server.core.command.system.AbstractCommand;
 import com.hypixel.hytale.server.core.command.system.CommandContext;
 import com.hypixel.hytale.server.core.command.system.CommandSender;
+import com.hypixel.hytale.server.core.command.system.arguments.system.RequiredArg;
+import com.hypixel.hytale.server.core.command.system.arguments.types.ArgTypes;
 import com.hypixel.hytale.server.core.command.system.basecommands.AbstractPlayerCommand;
 import com.hypixel.hytale.server.core.entity.entities.Player;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
@@ -32,6 +34,7 @@ import java.util.stream.Collectors;
  *   <li>{@code /dappersight on|off} — switch your own HUD on or off</li>
  *   <li>{@code /dappersight settings} — opens the settings page</li>
  *   <li>{@code /dappersight colour <target> <#hex>} — change a colour directly</li>
+ *   <li>{@code /dappersight scale <percent>} — change the interface scale</li>
  *   <li>{@code /dappersight admin} — opens the server defaults page (administrators)</li>
  * </ul>
  *
@@ -56,6 +59,7 @@ public class DapperSightCommand extends AbstractPlayerCommand {
         this.addSubCommand(new PageCommand("settings", "Open the DapperSight settings page.", false));
         this.addSubCommand(new PageCommand("admin", "Open the DapperSight server defaults page.", true));
         this.addSubCommand(new ColourCommand());
+        this.addSubCommand(new ScaleCommand());
     }
 
     /**
@@ -67,7 +71,7 @@ public class DapperSightCommand extends AbstractPlayerCommand {
         boolean on = DapperSight.settings().allowed(playerRef).isOn(HudSetting.ENABLED);
         context.sendMessage(Message.raw("DapperSight is " + (on ? "on." : "off.")));
         context.sendMessage(Message.raw("Commands: on | off | settings | colour <" + COLOUR_NAMES + "> <#RRGGBB>"
-                + (playerRef.hasPermission(DapperSightPermissions.ADMIN) ? " | admin" : "")));
+                + " | scale <75-160>" + (playerRef.hasPermission(DapperSightPermissions.ADMIN) ? " | admin" : "")));
     }
 
     /** Changes one of the player's own settings and saves it. */
@@ -174,6 +178,35 @@ public class DapperSightCommand extends AbstractPlayerCommand {
 
             change(playerRef, colour, rgb);
             context.sendMessage(Message.raw("DapperSight " + target + " colour set to " + DapperSightUtil.toHex(rgb) + "."));
+        }
+    }
+
+    /** /dappersight scale <percent> — changes the Interface Scale to the nearest stop. */
+    private static class ScaleCommand extends AbstractPlayerCommand {
+
+        private final RequiredArg<Integer> percent;
+
+        ScaleCommand() {
+            super("scale", "Change the size of the DapperSight HUD.");
+            this.requirePermission(DapperSightPermissions.of(HudSetting.SCALE_PERCENT));
+            this.percent = this.withRequiredArg("percent", HudSetting.SCALE_STOPS[0] + "-" + HudSetting.SCALE_STOPS[HudSetting.SCALE_STOPS.length - 1], ArgTypes.INTEGER);
+        }
+
+        @Override
+        protected void execute(@Nonnull CommandContext context, @Nonnull Store<EntityStore> store,
+                               @Nonnull Ref<EntityStore> ref, @Nonnull PlayerRef playerRef, @Nonnull World world) {
+            // Hytale's parser hands over the typed argument, so nothing has to be split
+            // out of the raw input the way the colour command does.
+            int value = this.percent.get(context);
+            if (value < HudSetting.SCALE_STOPS[0] || value > HudSetting.SCALE_STOPS[HudSetting.SCALE_STOPS.length - 1]) {
+                context.sendMessage(Message.raw("Scale must be between " + HudSetting.SCALE_STOPS[0]
+                        + " and " + HudSetting.SCALE_STOPS[HudSetting.SCALE_STOPS.length - 1] + "."));
+                return;
+            }
+            // The nearest stop is saved, so the page, the command and the saved file agree.
+            int stop = HudSetting.nearestScaleStop(value);
+            change(playerRef, HudSetting.SCALE_PERCENT, stop);
+            context.sendMessage(Message.raw("DapperSight interface scale set to " + stop + "."));
         }
     }
 

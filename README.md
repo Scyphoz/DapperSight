@@ -14,7 +14,7 @@ DapperSight adds a small panel to the Hytale HUD that names whatever is under yo
 - Creatures behind walls are never shown: the HUD follows what you can actually see
 - Panel that sizes itself to its content, so long names are never cut off
 - Freely positionable HUD that always stays fully on screen
-- Separate colours for every line, the background and the border
+- Separate colours for every line, each line's label, the background and the border
 - Live preview of your own HUD in the settings page
 - Per-player settings with persistent storage
 - Server-defined defaults for new and uncustomised players
@@ -82,6 +82,10 @@ When DapperMap is installed, DapperSight uses its icons instead, so they don't h
 
 This setting is off by default, and only administrators may change it, because it shows what is inside **every** container, including other players' chests. An administrator can grant it to others with `dappersight.command.display.contents`, or turn it on for everyone in the server defaults.
 
+### Interface Scale
+
+The whole HUD, including its icon, text and background, can be made larger or smaller from a fixed list of sizes: 75%, 85%, 100%, 110%, 125%, 140% and 160% (default: 100%). The settings page has an Interface Scale dropdown; `/dappersight scale <75-160>` does the same from chat, choosing the nearest size on the list. Players need `dappersight.command.scale`.
+
 ### HUD positioning
 
 The HUD can be positioned horizontally and vertically anywhere from 0% to 100% of the available screen area (default: top left). The settings page provides a grid of nine quick placement buttons as well as fine adjustment sliders. The HUD keeps a small margin from the screen edges and stays fully visible at any resolution and size.
@@ -94,12 +98,19 @@ The in-game colour editor provides a live preview and lets players customise:
 | --- | --- | --- |
 | Title | `title` | `#57D8D0` |
 | Health | `health` | `#F4F2FF` |
+| Health Label | `health-label` | `#F4F2FF` |
 | Position | `position` | `#F4F2FF` |
+| Position Label | `position-label` | `#F4F2FF` |
 | Bench Tier | `tier` | `#F4F2FF` |
+| Bench Tier Label | `tier-label` | `#F4F2FF` |
 | Block Source | `source` | `#F4F2FF` |
+| Block Source Label | `source-label` | `#F4F2FF` |
 | Container Contents (including item amounts) | `contents` | `#F4F2FF` |
+| Container Contents Label | `contents-label` | `#F4F2FF` |
 | Background | `background` | `#111426` |
 | Border | `border` | `#7B6CFF` |
+
+The **Label** colours are the words at the start of each information line, such as `Position:`. They start out matching the line's own colour, so giving a Label a different colour makes those words stand apart from the data that follows.
 
 The editor lists only the colours the player has permission to change. Resetting all colours leaves locked colours unchanged.
 
@@ -125,6 +136,8 @@ New players inherit the server defaults set by administrators. Simply joining do
 
 Once a player changes a setting, only the values that differ from the server defaults are saved for that player. Every other setting keeps following the server defaults.
 
+The server defaults are what a player inherits, not a limit on what they may choose. A setting a player has saved for themselves keeps their own value, even when an administrator later sets a different default. So an administrator who changes the defaults may still see their own HUD behave as they had it saved. What a player may change at all is decided by their permissions, not by the defaults.
+
 A setting that a player has no permission to change always follows the server default. If a permission is taken away, the player's own choice stops applying within about a second. It stays saved and returns if the permission is given back.
 
 Administrators change the server defaults with `/dappersight admin`, or with the **Admin Settings** button on their own settings page. The page has the same tabs, and changes reach online players straight away.
@@ -142,12 +155,14 @@ All DapperSight commands require a live player context because they operate on a
 | `/dappersight` | Show whether your HUD is on, and list the commands |
 | `/dappersight on\|off` | Show or hide your HUD |
 | `/dappersight settings` | Open the settings page |
+| `/dappersight scale <75-160>` | Set the Interface Scale, choosing the nearest size on the list |
 | `/dappersight colour <name> <#RRGGBB>` | Change one colour, using a name from the table in **Colour editor** |
 
 Examples:
 
 ```text
 /dappersight off
+/dappersight scale 125
 /dappersight colour title #FFD966
 /ds colour border #5ADBD3
 ```
@@ -256,5 +271,5 @@ A settings file exists only while there is something to save, so a missing file 
 
 ## Requirements
 
-- Hytale server 0.8.3 or later
+- Hytale server 0.8.0 or later
 - DapperMap (optional)

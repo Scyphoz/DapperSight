@@ -13,7 +13,13 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -56,6 +62,37 @@ public final class DapperSightSettingsStore {
 
     /** How long a player's permissions are trusted before they are checked again. */
     private static final long PERMISSION_CHECK_MS = 1000L;
+
+    /**
+     * One background thread for all settings writes, so no save ever runs on
+     * the world thread. Mirrors DapperMap's settings I/O thread; see
+     * docs/DECISIONS.md.
+     */
+    private final ExecutorService writer = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "DapperSight-Settings-IO");
+        thread.setDaemon(true);
+        return thread;
+    });
+    /**
+     * One queued write per player at most, replaced in place, so several
+     * changes before the writer runs collapse into one write of the latest
+     * values.
+     */
+    private final Map<UUID, HudSettings> pendingWrites = new ConcurrentHashMap<>();
+    /**
+     * Serialises taking a player's queued write and writing its file, so a
+     * change made while a write is in progress is never overtaken by it. Only
+     * the writer thread and the shutdown path take these, and only briefly:
+     * nothing waits on the disk.
+     */
+    private final Map<UUID, Object> writeLocks = new ConcurrentHashMap<>();
+    /** Whether the server defaults have a write queued. */
+    private final AtomicBoolean pendingDefaults = new AtomicBoolean();
+    /**
+     * Attempts made for each queued write, so a failure is retried once. Touched
+     * by the writer thread and by the shutdown path, so it is concurrent.
+     */
+    private final Map<String, Integer> writeAttempts = new ConcurrentHashMap<>();
 
     /** A result of {@link #allowed}, and what it was worked out from. */
     private record Allowed(HudSettings chosen, HudSettings defaults, long checkedAt, HudSettings result) {
@@ -103,12 +140,88 @@ public final class DapperSightSettingsStore {
                 serverDefaults.with(changes.computeIfAbsent(id, unread -> read(playerFile(unread)))));
     }
 
-    /** Saves a player's settings, keeping only what differs from the server defaults. */
+    /**
+     * Saves a player's settings, keeping only what differs from the server
+     * defaults. The memory is updated at once; the file is written on the
+     * settings I/O thread, so the world thread never waits for the disk.
+     */
     public void save(UUID player, HudSettings settings) {
         Map<HudSetting, Integer> own = difference(settings, serverDefaults);
         changes.put(player, own);
         effective.put(player, serverDefaults.with(own));
-        write(playerFile(player), own);
+        enqueue(player, settings);
+    }
+
+    /**
+     * Queues a file write for one player. Only the first queued change for a
+     * player schedules a job; later ones replace its data, so they collapse
+     * into a single write of the latest values.
+     */
+    private void enqueue(UUID player, HudSettings settings) {
+        // Replacing a queued change schedules no second job: the one job writes whatever is queued.
+        if (pendingWrites.put(player, settings) == null) {
+            schedule(() -> flushPlayer(player));
+        }
+    }
+
+    /**
+     * Runs a flush job on the writer thread, or runs it here when the writer
+     * has already stopped. Dropping a queued save would lose a player's
+     * settings, so there is no path that simply discards one.
+     */
+    private void schedule(Runnable flush) {
+        try {
+            writer.execute(flush);
+        } catch (RejectedExecutionException stopped) {
+            flush.run(); // Shutting down: write here rather than drop the save.
+        }
+    }
+
+    /**
+     * Writes one player's queued settings, or deletes the file when nothing
+     * differs. Taking the entry and writing the file happen together under
+     * {@code writeLocks}, so a change made while this write runs cannot be
+     * written by it and then left stranded in the queue: the next job, or the
+     * shutdown drain, writes whatever is left.
+     */
+    private void flushPlayer(UUID player) {
+        synchronized (writeLocks.computeIfAbsent(player, id -> new Object())) {
+            HudSettings queued = pendingWrites.remove(player);
+            if (queued == null) return; // Nothing queued: an earlier job wrote it.
+            // Diffed here rather than when queued, so the file always holds what differs from the
+            // defaults in force now, even if the server defaults changed in between.
+            flush(() -> write(playerFile(player), difference(queued, serverDefaults)), "player " + player);
+            // A change arrived during the write: it scheduled no job of its own, so write it now.
+            if (pendingWrites.containsKey(player)) {
+                schedule(() -> flushPlayer(player));
+            } else {
+                writeLocks.remove(player);
+            }
+        }
+    }
+
+    /**
+     * Runs one queued file write. A failure is retried once, because a disk
+     * problem is often momentary; if that also fails the save is dropped, but
+     * with a warning saying the values survive only until the restart.
+     */
+    private void flush(Runnable writeAction, String who) {
+        try {
+            writeAction.run();
+            writeAttempts.remove(who);
+        } catch (RuntimeException failure) {
+            int attempts = writeAttempts.merge(who, 1, Integer::sum);
+            if (attempts <= 2) {
+                LOGGER.atWarning().log("DapperSight could not save settings for %s (attempt %d of 2): %s",
+                        who, attempts, failure.getMessage());
+                schedule(() -> flush(writeAction, who));
+            } else {
+                writeAttempts.remove(who);
+                LOGGER.atWarning().log("DapperSight gave up saving settings for %s after 2 attempts: %s. "
+                        + "The values are held in memory for this session only and will be lost on restart.",
+                        who, failure.getMessage());
+            }
+        }
     }
 
     /** What players get for every setting they haven't changed themselves. */
@@ -116,11 +229,49 @@ public final class DapperSightSettingsStore {
         return serverDefaults;
     }
 
-    /** Saves the server defaults. Online players see them straight away. */
+    /**
+     * Saves the server defaults. Online players see them straight away; the
+     * file is written on the settings I/O thread.
+     */
     public void saveServerDefaults(HudSettings settings) {
         serverDefaults = settings;
         effective.clear(); // Rebuilt from the new defaults on next use.
-        write(folder.resolve(ADMIN_FILE), difference(settings, HudSettings.MOD_DEFAULTS));
+        if (pendingDefaults.compareAndSet(false, true)) {
+            schedule(this::flushDefaults);
+        }
+    }
+
+    /** Writes the queued server defaults. */
+    private void flushDefaults() {
+        if (!pendingDefaults.compareAndSet(true, false)) return; // Already written, or nothing queued.
+        Path file = folder.resolve(ADMIN_FILE);
+        flush(() -> write(file, difference(serverDefaults, HudSettings.MOD_DEFAULTS)), "admin-defaults");
+    }
+
+    /**
+     * Writes everything still queued and stops the writer thread. Called on
+     * plugin shutdown, so a queued save is never lost on a reload.
+     */
+    public void shutdown() {
+        writer.shutdown();
+        try {
+            if (!writer.awaitTermination(5, TimeUnit.SECONDS)) {
+                writer.shutdownNow();
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+        // Anything left over: the writer has stopped, so schedule() writes it directly.
+        for (UUID player : List.copyOf(pendingWrites.keySet())) {
+            flushPlayer(player);
+        }
+        flushDefaults();
+        writeLocks.clear();
+    }
+
+    /** Whether anything is still waiting to be written. */
+    boolean hasPendingWrites() {
+        return !pendingWrites.isEmpty() || pendingDefaults.get();
     }
 
     /** Forgets a player who left. Their file stays. */
@@ -161,7 +312,7 @@ public final class DapperSightSettingsStore {
         return out;
     }
 
-    /** Writes a settings file, or deletes it when there is nothing to keep. */
+    /** Writes a settings file, or deletes it when there is nothing to keep. Throws on failure. */
     private static synchronized void write(Path file, Map<HudSetting, Integer> values) {
         try {
             if (values.isEmpty()) {
@@ -177,7 +328,8 @@ public final class DapperSightSettingsStore {
                     }));
             DapperSightUtil.writeAtomically(file, json.append("\n}\n").toString().getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
-            LOGGER.atWarning().log("DapperSight could not save %s: %s", file, e.getMessage());
+            // Let the caller decide about retries, instead of dropping the save quietly.
+            throw new IllegalStateException("could not save " + file + ": " + e.getMessage(), e);
         }
     }
 

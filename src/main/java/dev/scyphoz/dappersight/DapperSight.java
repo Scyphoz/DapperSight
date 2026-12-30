@@ -1,6 +1,7 @@
 package dev.scyphoz.dappersight;
 
 import com.hypixel.hytale.logger.HytaleLogger;
+import com.hypixel.hytale.server.core.HytaleServer;
 import com.hypixel.hytale.server.core.plugin.JavaPlugin;
 import com.hypixel.hytale.server.core.plugin.JavaPluginInit;
 import com.hypixel.hytale.server.core.event.events.player.PlayerConnectEvent;
@@ -75,6 +76,20 @@ public class DapperSight extends JavaPlugin {
 
     @Override
     protected void shutdown() {
+        // Plugin unloaded or reloaded while the server keeps running: take the
+        // HUD off players' screens, or it stays there. On server shutdown the
+        // clients disconnect anyway, so nothing is sent. Mirrors DapperMap's
+        // shutdown; see docs/DECISIONS.md.
+        boolean serverStopping;
+        try {
+            serverStopping = HytaleServer.get().isShuttingDown();
+        } catch (RuntimeException failure) {
+            serverStopping = true; // Universe unavailable: assume nothing to clear.
+        }
+        LookAtHudService.clearAll(!serverStopping);
+        // Writes queued for the settings I/O thread are finished here, so a
+        // reload never loses the last change a player made.
+        settings.shutdown();
         EntityIcons.stop();
     }
 
