@@ -316,7 +316,7 @@ public class DapperSightHud extends CustomUIHud {
                 appendItem(markup, "Item" + i, stack.itemId(), cell - size(4, settings));
                 // Over the bottom of the picture, like the game's own inventory slots.
                 markup.append("Label #Amount").append(i).append(" { Anchor: (Left: 0, Top: ").append(cell - size(17, settings))
-                        .append(", Width: ").append(cell - size(3, settings)).append(", Height: ").append(size(17, settings));
+                        .append(", Width: ").append(cell - size(3, settings)).append(", Height: ").append(size(17, settings)).append(");");
                 markup.append(" Text: \"").append(amount(stack.quantity()))
                         .append("\"; Style: (FontSize: ").append(size(12, settings)).append(", RenderBold: true, TextColor: ")
                         .append(colour).append(", HorizontalAlignment: End, VerticalAlignment: Center); } } ");
