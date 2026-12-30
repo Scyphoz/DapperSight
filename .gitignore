@@ -28,3 +28,5 @@ AGENTS.md
 PROGRESS.md
 NOTES.md
 docs/
+# Test classes: kept for local testing only, not pushed
+src/test/
