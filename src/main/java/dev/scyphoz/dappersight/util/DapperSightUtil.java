@@ -123,6 +123,14 @@ public final class DapperSightUtil {
         return singleLine(value).replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
+    /**
+     * A size scaled by a percent (the Interface Scale), rounded to the nearest
+     * pixel. DapperMap scales its sizes the same way; see DapperMapUtil.
+     */
+    public static int scaled(int value, int percent) {
+        return Math.round(value * percent / 100.0F);
+    }
+
     /** An RGB colour as "#RRGGBB". */
     public static String toHex(int rgb) {
         return String.format("#%06X", rgb & 0xFFFFFF);

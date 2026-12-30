@@ -29,6 +29,11 @@ public enum HudSetting {
     SHOW_CONTENTS(Kind.TOGGLE, "show-contents", 0, "display.contents", "Container Contents",
             "Show what is inside chests and other containers without opening them."),
 
+    // Interface Scale, like DapperMap's: every HUD size, in percent, from a fixed
+    // list of stops (see SCALE_STOPS).
+    SCALE_PERCENT(Kind.PERCENT, "hud-scale", 100, "scale", "Interface Scale",
+            "Make the whole HUD larger or smaller."),
+
     // Both axes are one choice to a player, so they share a node.
     POSITION_X(Kind.PERCENT, "hud-x", 0, "position", "Horizontal Position", "Move the HUD left or right."),
     POSITION_Y(Kind.PERCENT, "hud-y", 0, "position", "Vertical Position", "Move the HUD up or down."),
@@ -47,6 +52,9 @@ public enum HudSetting {
             "The bright line around the HUD.");
 
     public enum Kind { TOGGLE, PERCENT, COLOUR }
+
+    /** The Interface Scale stops the settings page offers, percent. 100 is the HUD's own size. */
+    public static final int[] SCALE_STOPS = {75, 85, 100, 110, 125, 140, 160};
 
     /** The colour settings, in the order the settings page lists them. */
     public static final List<HudSetting> COLOURS = ofKind(Kind.COLOUR);
@@ -73,11 +81,26 @@ public enum HudSetting {
 
     /** The nearest value this setting allows. */
     int clamp(int value) {
-        return switch (kind) {
+        // Interface Scale keeps the nearest stop, so a saved value is always one
+        // the settings page and the command agree on.
+        if (this == SCALE_PERCENT) {
+            return nearestScaleStop(value);
+        }
+        return switch (this.kind) {
             case TOGGLE -> value == 0 ? 0 : 1;
+            // The Position axes: 0 to 100 percent of the screen.
             case PERCENT -> Math.clamp(value, 0, 100);
             case COLOUR -> value & 0xFFFFFF;
         };
+    }
+
+    /** The Interface Scale stop nearest a percentage, clamped to the 75-160 range. */
+    public static int nearestScaleStop(int percent) {
+        int best = SCALE_STOPS[0];
+        for (int stop : SCALE_STOPS) {
+            if (Math.abs(stop - percent) < Math.abs(best - percent)) best = stop;
+        }
+        return best;
     }
 
     /** The setting with this key, or null. */

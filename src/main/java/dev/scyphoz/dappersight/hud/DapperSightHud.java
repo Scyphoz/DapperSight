@@ -16,6 +16,7 @@ import javax.annotation.Nullable;
 import java.util.Locale;
 
 import static dev.scyphoz.dappersight.util.DapperSightUtil.escapeUiText;
+import static dev.scyphoz.dappersight.util.DapperSightUtil.scaled;
 import static dev.scyphoz.dappersight.util.DapperSightUtil.singleLine;
 
 /**
@@ -46,7 +47,8 @@ public class DapperSightHud extends CustomUIHud {
     /** Space kept between the HUD and the screen edges. The border line's centre is 4 further in. */
     private static final int SCREEN_MARGIN = 20;
 
-    // Sizes. The box has an explicit size computed from these, so they must match the markup.
+    // Sizes at 100% Interface Scale. The box has an explicit size computed from
+    // these (scaled by the player's scale), so they must match the markup.
     private static final int CONTENT_PADDING = 18;   // Box edge to content: 4 to the border line + 14
     private static final int ICON_SIZE = 56;
     private static final int ICON_GAP = 12;
@@ -58,6 +60,16 @@ public class DapperSightHud extends CustomUIHud {
     private static final int CONTENTS_GAP = 8;
     private static final int CELL_SIZE = 36;
     static final int CONTENTS_PER_ROW = 8;
+
+    /** The Interface Scale the sizes above apply at. */
+    private static int scale(HudSettings settings) {
+        return settings.get(HudSetting.SCALE_PERCENT);
+    }
+
+    /** A size at the player's Interface Scale. */
+    private static int size(int value, HudSettings settings) {
+        return scaled(value, scale(settings));
+    }
 
     @Nullable
     private LookAtInfo info;
@@ -106,7 +118,7 @@ public class DapperSightHud extends CustomUIHud {
             changes.set(ROOT + ".Visible", false);
             visible = false;
         } else {
-            addChanges(changes, built, info);
+            addChanges(changes, settings, built, info);
             if (!visible) {
                 changes.set(ROOT + ".Visible", true);
                 visible = true;
@@ -121,12 +133,13 @@ public class DapperSightHud extends CustomUIHud {
     }
 
     /** Adds one property update for each displayed value that differs. */
-    private static void addChanges(UICommandBuilder ui, LookAtInfo from, LookAtInfo to) {
-        // Height depends only on the structure, which is the same here.
-        if (boxWidth(from) != boxWidth(to)) {
+    private static void addChanges(UICommandBuilder ui, HudSettings settings, LookAtInfo from, LookAtInfo to) {
+        // Size depends only on the structure and the scale, which are the same here.
+        int width = boxWidth(to, settings);
+        if (width != boxWidth(from, settings)) {
             Anchor anchor = new Anchor();
-            anchor.setWidth(Value.of(boxWidth(to)));
-            anchor.setHeight(Value.of(boxHeight(to)));
+            anchor.setWidth(Value.of(width));
+            anchor.setHeight(Value.of(boxHeight(to, settings)));
             ui.setObject(ROOT + " #Box.Anchor", anchor);
         }
         if (to.iconItemId() != null && !to.iconItemId().equals(from.iconItemId())) {
@@ -169,7 +182,7 @@ public class DapperSightHud extends CustomUIHud {
         StringBuilder markup = new StringBuilder(2048);
         markup.append("Group ").append(ROOT).append(" { Anchor: (Full: 0); Padding: (Full: ")
                 .append(SCREEN_MARGIN).append("); LayoutMode: Full; ");
-        appendPlaced(markup, settings, boxHeight(info), boxMarkup(info, settings));
+        appendPlaced(markup, settings, boxHeight(info, settings), boxMarkup(info, settings));
         markup.append("}");
         ui.appendInline(null, markup.toString());
     }
@@ -202,44 +215,48 @@ public class DapperSightHud extends CustomUIHud {
 
     /** The HUD box alone, also used by the settings page as its preview. */
     public static String boxMarkup(LookAtInfo info, HudSettings settings) {
+        int scale = scale(settings);
         StringBuilder markup = new StringBuilder(2048);
         // LayoutMode Full makes every child below fill the box, so the layers line up.
-        markup.append("Group #Box { Anchor: (Width: ").append(boxWidth(info))
-                .append(", Height: ").append(boxHeight(info)).append("); LayoutMode: Full; ");
+        markup.append("Group #Box { Anchor: (Width: ").append(boxWidth(info, settings))
+                .append(", Height: ").append(boxHeight(info, settings)).append("); LayoutMode: Full; ");
         appendFrame(markup, settings);
 
-        markup.append("Group #Panel { Anchor: (Full: 0); Padding: (Full: ").append(CONTENT_PADDING)
+        markup.append("Group #Panel { Anchor: (Full: 0); Padding: (Full: ").append(size(CONTENT_PADDING, settings))
                 .append("); LayoutMode: Top; ");
 
         // Picture on the left (when there is one), then the title and lines stacked beside it.
-        markup.append("Group #Main { Anchor: (Height: ").append(mainHeight(info)).append("); LayoutMode: Left; ");
+        int iconSize = size(ICON_SIZE, settings);
+        markup.append("Group #Main { Anchor: (Height: ").append(mainHeight(info, settings)).append("); LayoutMode: Left; ");
         if (info.hasPicture()) {
-            markup.append("Group { Anchor: (Width: ").append(ICON_SIZE).append(", Height: ").append(ICON_SIZE)
+            markup.append("Group { Anchor: (Width: ").append(iconSize).append(", Height: ").append(iconSize)
                     .append("); LayoutMode: Full; ");
             if (info.face() != null) {
-                markup.append("AssetImage #Face { Anchor: (Left: 0, Top: 0, Width: ").append(ICON_SIZE)
-                        .append(", Height: ").append(ICON_SIZE).append("); AssetPath: \"")
+                markup.append("AssetImage #Face { Anchor: (Left: 0, Top: 0, Width: ").append(iconSize)
+                        .append(", Height: ").append(iconSize).append("); AssetPath: \"")
                         .append(info.face().path()).append("\"; } ");
             } else {
-                appendItem(markup, "Icon", info.iconItemId(), ICON_SIZE);
+                appendItem(markup, "Icon", info.iconItemId(), iconSize);
             }
             markup.append("} ");
         }
         markup.append("Group #Info { ");
         if (info.hasPicture()) {
-            markup.append("Anchor: (Left: ").append(ICON_GAP).append("); ");
+            markup.append("Anchor: (Left: ").append(size(ICON_GAP, settings)).append("); ");
         }
         markup.append("LayoutMode: Top; ");
-        appendLabel(markup, "Title", info.title(), TITLE_HEIGHT, TITLE_FONT_SIZE,
+        appendLabel(markup, "Title", info.title(), size(TITLE_HEIGHT, settings), size(TITLE_FONT_SIZE, settings),
                 settings.hex(HudSetting.TITLE_COLOUR));
-        markup.append("Group { Anchor: (Height: ").append(LINES_GAP).append("); } ");
+        markup.append("Group { Anchor: (Height: ").append(size(LINES_GAP, settings)).append("); } ");
+        int lineHeight = size(LINE_HEIGHT, settings);
         for (int i = 0; i < info.lines().size(); i++) {
             Line line = info.lines().get(i);
-            appendLabel(markup, "Line" + i, line.text(), LINE_HEIGHT, LINE_FONT_SIZE, settings.hex(line.colour()));
+            appendLabel(markup, "Line" + i, line.text(), lineHeight, size(LINE_FONT_SIZE, settings),
+                    settings.hex(line.colour()));
         }
         markup.append("} } ");
 
-        appendContents(markup, info, settings.hex(HudSetting.CONTENTS_COLOUR));
+        appendContents(markup, info, settings);
         return markup.append("} } ").toString();
     }
 
@@ -261,23 +278,26 @@ public class DapperSightHud extends CustomUIHud {
     }
 
     /** The grid of item pictures with their amounts, in rows of {@link #CONTENTS_PER_ROW}. */
-    private static void appendContents(StringBuilder markup, LookAtInfo info, String colour) {
+    private static void appendContents(StringBuilder markup, LookAtInfo info, HudSettings settings) {
         int count = info.contents().size();
         if (count == 0) {
             return;
         }
-        markup.append("Group { Anchor: (Height: ").append(CONTENTS_GAP).append("); } ");
+        String colour = settings.hex(HudSetting.CONTENTS_COLOUR);
+        int cell = size(CELL_SIZE, settings);
+        markup.append("Group { Anchor: (Height: ").append(size(CONTENTS_GAP, settings)).append("); } ");
         for (int start = 0; start < count; start += CONTENTS_PER_ROW) {
-            markup.append("Group { Anchor: (Height: ").append(CELL_SIZE).append("); LayoutMode: Left; ");
+            markup.append("Group { Anchor: (Height: ").append(cell).append("); LayoutMode: Left; ");
             for (int i = start; i < Math.min(count, start + CONTENTS_PER_ROW); i++) {
                 Stack stack = info.contents().get(i);
-                markup.append("Group { Anchor: (Width: ").append(CELL_SIZE).append(", Height: ").append(CELL_SIZE)
+                markup.append("Group { Anchor: (Width: ").append(cell).append(", Height: ").append(cell)
                         .append("); LayoutMode: Full; ");
-                appendItem(markup, "Item" + i, stack.itemId(), CELL_SIZE - 4);
+                appendItem(markup, "Item" + i, stack.itemId(), cell - size(4, settings));
                 // Over the bottom of the picture, like the game's own inventory slots.
-                markup.append("Label #Amount").append(i).append(" { Anchor: (Left: 0, Top: ").append(CELL_SIZE - 17)
-                        .append(", Width: ").append(CELL_SIZE - 3).append(", Height: 17); Text: \"")
-                        .append(amount(stack.quantity())).append("\"; Style: (FontSize: 12, RenderBold: true, TextColor: ")
+                markup.append("Label #Amount").append(i).append(" { Anchor: (Left: 0, Top: ").append(cell - size(17, settings))
+                        .append(", Width: ").append(cell - size(3, settings)).append(", Height: ").append(size(17, settings));
+                markup.append(" Text: \"").append(amount(stack.quantity()))
+                        .append("\"; Style: (FontSize: ").append(size(12, settings)).append(", RenderBold: true, TextColor: ")
                         .append(colour).append(", HorizontalAlignment: End, VerticalAlignment: Center); } } ");
             }
             markup.append("} ");
@@ -297,26 +317,29 @@ public class DapperSightHud extends CustomUIHud {
     }
 
     /** Height of the icon, title and lines. */
-    private static int mainHeight(LookAtInfo info) {
-        int text = TITLE_HEIGHT + LINES_GAP + info.lines().size() * LINE_HEIGHT;
-        return info.hasPicture() ? Math.max(text, ICON_SIZE) : text;
+    private static int mainHeight(LookAtInfo info, HudSettings settings) {
+        int text = size(TITLE_HEIGHT + LINES_GAP, settings) + info.lines().size() * size(LINE_HEIGHT, settings);
+        return info.hasPicture() ? Math.max(text, size(ICON_SIZE, settings)) : text;
     }
 
     /** Height of the whole HUD box, including its frame. */
-    public static int boxHeight(LookAtInfo info) {
+    public static int boxHeight(LookAtInfo info, HudSettings settings) {
         int rows = Math.ceilDiv(info.contents().size(), CONTENTS_PER_ROW);
-        return CONTENT_PADDING * 2 + mainHeight(info) + (rows > 0 ? CONTENTS_GAP + rows * CELL_SIZE : 0);
+        return size(CONTENT_PADDING * 2, settings) + mainHeight(info, settings)
+                + (rows > 0 ? size(CONTENTS_GAP, settings) + rows * size(CELL_SIZE, settings) : 0);
     }
 
     /** Width of the whole HUD box: its widest line of text or row of items, plus padding. */
-    public static int boxWidth(LookAtInfo info) {
-        int text = TextWidth.of(info.title(), TITLE_FONT_SIZE);
+    public static int boxWidth(LookAtInfo info, HudSettings settings) {
+        int fontSize = size(TITLE_FONT_SIZE, settings);
+        int text = TextWidth.of(info.title(), fontSize);
         for (Line line : info.lines()) {
-            text = Math.max(text, TextWidth.of(line.text(), LINE_FONT_SIZE));
+            // Measured at the size the client draws it, so the box still fits its words.
+            text = Math.max(text, TextWidth.of(line.text(), size(LINE_FONT_SIZE, settings)));
         }
-        int main = text + (info.hasPicture() ? ICON_SIZE + ICON_GAP : 0);
-        int contents = Math.min(info.contents().size(), CONTENTS_PER_ROW) * CELL_SIZE;
-        return CONTENT_PADDING * 2 + Math.max(main, contents);
+        int main = text + (info.hasPicture() ? size(ICON_SIZE + ICON_GAP, settings) : 0);
+        int contents = Math.min(info.contents().size(), CONTENTS_PER_ROW) * size(CELL_SIZE, settings);
+        return size(CONTENT_PADDING * 2, settings) + Math.max(main, contents);
     }
 
     /** An item amount that fits its cell: "" for one, "64", "1.2k", "15k", "3.4M". */

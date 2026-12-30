@@ -82,6 +82,10 @@ When DapperMap is installed, DapperSight uses its icons instead, so they don't h
 
 This setting is off by default, and only administrators may change it, because it shows what is inside **every** container, including other players' chests. An administrator can grant it to others with `dappersight.command.display.contents`, or turn it on for everyone in the server defaults.
 
+### Interface Scale
+
+The whole HUD, including its icon, text and background, can be made larger or smaller from a fixed list of sizes: 75%, 85%, 100%, 110%, 125%, 140% and 160% (default: 100%). The settings page has an Interface Scale dropdown; `/dappersight scale <75-160>` does the same from chat, choosing the nearest size on the list. Players need `dappersight.command.scale`.
+
 ### HUD positioning
 
 The HUD can be positioned horizontally and vertically anywhere from 0% to 100% of the available screen area (default: top left). The settings page provides a grid of nine quick placement buttons as well as fine adjustment sliders. The HUD keeps a small margin from the screen edges and stays fully visible at any resolution and size.
@@ -144,12 +148,14 @@ All DapperSight commands require a live player context because they operate on a
 | `/dappersight` | Show whether your HUD is on, and list the commands |
 | `/dappersight on\|off` | Show or hide your HUD |
 | `/dappersight settings` | Open the settings page |
+| `/dappersight scale <75-160>` | Set the Interface Scale, choosing the nearest size on the list |
 | `/dappersight colour <name> <#RRGGBB>` | Change one colour, using a name from the table in **Colour editor** |
 
 Examples:
 
 ```text
 /dappersight off
+/dappersight scale 125
 /dappersight colour title #FFD966
 /ds colour border #5ADBD3
 ```

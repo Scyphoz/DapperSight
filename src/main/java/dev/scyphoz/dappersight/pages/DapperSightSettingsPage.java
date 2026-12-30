@@ -227,6 +227,15 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
         addButton(ui, events, "#ColourResetAllButton", "colour_reset_all", "");
     }
 
+    /** One entry per Interface Scale stop, labelled with the percentage. */
+    private static List<DropdownEntryInfo> scaleEntries() {
+        List<DropdownEntryInfo> entries = new ArrayList<>(HudSetting.SCALE_STOPS.length);
+        for (int stop : HudSetting.SCALE_STOPS) {
+            entries.add(new DropdownEntryInfo(LocalizableString.fromString(stop + "%"), Integer.toString(stop)));
+        }
+        return List.copyOf(entries);
+    }
+
     private void buildPosition(UICommandBuilder ui, UIEventBuilder events) {
         boolean allowed = mayChange(HudSetting.POSITION_X);
         HudSetting[] axes = {HudSetting.POSITION_X, HudSetting.POSITION_Y};
@@ -271,16 +280,48 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
                 ui.set(row + " #ValueLabel.Text", mayChange(setting) ? "HUD is off" : "Locked by server");
             }
             if (setting == HudSetting.ENABLED) {
+                // The Interface Scale row follows the main switch, before the
+                // INFORMATION heading. Like DapperMap's loop, every appended row
+                // takes the next index, so both increment here.
+                renderScale(ui, events, index++);
                 ui.append("#SettingsList", "Pages/DapperSightSectionRow.ui");
                 ui.set("#SettingsList[" + index++ + "] #SectionLabel.Text", "INFORMATION");
             }
         }
     }
 
+    /**
+     * Adds the Interface Scale row at this index in {@link #renderSettings}' list,
+     * following DapperMap's pattern: the dropdown row file while it can be changed,
+     * the disabled row file when it cannot. {@link #scale} checks again, as it must
+     * not trust what the page looked like when the player opened it.
+     */
+    private void renderScale(UICommandBuilder ui, UIEventBuilder events, int index) {
+        HudSetting setting = HudSetting.SCALE_PERCENT;
+        String row = "#SettingsList[" + index + "]";
+        boolean editable = mayChange(setting) && draft.isOn(HudSetting.ENABLED);
+        ui.append("#SettingsList", editable
+                ? "Pages/DapperSightDropdownRow.ui"
+                : "Pages/DapperSightDisabledDropdownRow.ui");
+        ui.set(row + " #RowLabel.Text", setting.label);
+        ui.set(row + " #RowDescription.Text", setting.description);
+        if (editable) {
+            String dropdown = row + " #ValueDropdown";
+            ui.set(dropdown + ".Entries", scaleEntries());
+            ui.set(dropdown + ".Value", Integer.toString(draft.get(setting)));
+            events.addEventBinding(CustomUIEventBindingType.ValueChanged, dropdown,
+                    EventData.of("Action", "scale").append("@Value", dropdown + ".Value"), false);
+        } else {
+            ui.set(row + " #ValueLabel.Text", mayChange(setting) ? "HUD is off" : "Locked by server");
+        }
+    }
+
     /** Where a switch's row sits in the list built by {@link #renderSettings}. */
     private static String toggleRow(HudSetting setting) {
         int index = HudSetting.TOGGLES.indexOf(setting);
-        return "#SettingsList[" + (index == 0 ? 0 : index + 1) + "]"; // The heading follows the first row.
+        // After the main switch sit the Interface Scale row and the INFORMATION
+        // heading, so every later switch is two places further along.
+        return "#SettingsList[" + (index == 0 ? 0 : index + 2) + "]";
     }
 
     private void renderToggle(UICommandBuilder ui, String row, HudSetting setting) {
@@ -387,10 +428,10 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
             height = SCREEN_HEIGHT;
             appendScreen(content);
         } else {
-            LookAtInfo info = shortened(target.limitedTo(draft));
+            LookAtInfo info = shortened(target.limitedTo(draft), draft);
             if (info.face() != null) EntityIcons.send(playerRef, info.face());
-            width = DapperSightHud.boxWidth(info);
-            height = DapperSightHud.boxHeight(info);
+            width = DapperSightHud.boxWidth(info, draft);
+            height = DapperSightHud.boxHeight(info, draft);
             content.append(DapperSightHud.boxMarkup(info, draft));
         }
 
@@ -432,19 +473,20 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
     }
 
     /** The same information with text too long for the preview panel cut short. The real HUD never cuts text. */
-    private static LookAtInfo shortened(LookAtInfo info) {
-        if (DapperSightHud.boxWidth(info) <= PREVIEW_WIDTH) return info;
+    private static LookAtInfo shortened(LookAtInfo info, HudSettings settings) {
+        if (DapperSightHud.boxWidth(info, settings) <= PREVIEW_WIDTH) return info;
         String title = info.title();
         List<Line> lines = new ArrayList<>(info.lines());
         LookAtInfo result = info;
-        while (DapperSightHud.boxWidth(result) > PREVIEW_WIDTH && (title.length() > 8
+        while (DapperSightHud.boxWidth(result, settings) > PREVIEW_WIDTH && (title.length() > 8
                 || lines.stream().anyMatch(line -> line.text().length() > 8))) {
             // Shorten whichever text is widest, one letter at a time.
             int widest = -1;
-            int width = title.length() > 8 ? DapperSightHud.boxWidth(textOnly(title, null)) : 0;
+            int width = title.length() > 8
+                    ? DapperSightHud.boxWidth(textOnly(title, null), settings) : 0;
             for (int i = 0; i < lines.size(); i++) {
                 int lineWidth = lines.get(i).text().length() > 8
-                        ? DapperSightHud.boxWidth(textOnly("", lines.get(i))) : 0;
+                        ? DapperSightHud.boxWidth(textOnly("", lines.get(i)), settings) : 0;
                 if (lineWidth > width) {
                     width = lineWidth;
                     widest = i;
@@ -581,6 +623,7 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
             }
             case "place" -> place(ui, event.value);
             case "slider" -> slide(ui, HudSetting.find(event.value), event.number);
+            case "scale" -> scale(ui, event.value);
             case "reset" -> reset(ui, events);
             default -> { }
         }
@@ -653,6 +696,21 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
         if (!change(axis, percent)) return;
         renderPosition(ui, false);
         if (nearestPlace(draft.get(axis)) != before) renderPlaces(ui);
+        renderPreview(ui);
+    }
+
+    /** The Interface Scale dropdown: the chosen stop goes into the draft, and the preview resizes. */
+    private void scale(UICommandBuilder ui, @Nullable String value) {
+        if (value == null || !mayChange(HudSetting.SCALE_PERCENT) || !draft.isOn(HudSetting.ENABLED)) return;
+        int stop;
+        try {
+            stop = HudSetting.nearestScaleStop(Integer.parseInt(value.trim()));
+        } catch (NumberFormatException notANumber) {
+            return;
+        }
+        if (!change(HudSetting.SCALE_PERCENT, stop)) return;
+        // The row always sits right after the main switch, so its selector is fixed.
+        ui.set("#SettingsList[1] #ValueDropdown.Value", Integer.toString(stop)); // It already shows it.
         renderPreview(ui);
     }
 

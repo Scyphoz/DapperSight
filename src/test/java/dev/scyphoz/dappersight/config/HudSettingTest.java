@@ -34,6 +34,24 @@ class HudSettingTest {
     }
 
     @Test
+    void scaleClampsToTheNearestStop() {
+        assertEquals(85, HudSetting.SCALE_PERCENT.clamp(90)); // 85 is nearer than 100
+        assertEquals(100, HudSetting.SCALE_PERCENT.clamp(97));
+        assertEquals(75, HudSetting.SCALE_PERCENT.clamp(10)); // Below the range: the first stop
+        assertEquals(160, HudSetting.SCALE_PERCENT.clamp(200)); // Above the range: the last stop
+    }
+
+    @Test
+    void nearestScaleStopPicksTheClosestOfTheStops() {
+        for (int stop : HudSetting.SCALE_STOPS) {
+            assertEquals(stop, HudSetting.nearestScaleStop(stop), () -> stop + " should stay as it is");
+        }
+        assertEquals(110, HudSetting.nearestScaleStop(114)); // Nearer to 110 than 125
+        assertEquals(75, HudSetting.nearestScaleStop(-100));
+        assertEquals(160, HudSetting.nearestScaleStop(1000));
+    }
+
+    @Test
     void findReturnsSettingForKeyOrNull() {
         assertSame(HudSetting.SHOW_ICON, HudSetting.find("show-icon"));
         assertNull(HudSetting.find("not-a-setting"));
