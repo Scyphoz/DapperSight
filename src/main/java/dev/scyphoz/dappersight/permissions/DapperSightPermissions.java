@@ -40,6 +40,13 @@ public final class DapperSightPermissions {
     public static final PermissionQuery ADMIN = PermissionQuery.of("dappersight.admin");
 
     /**
+     * Switch integrations (other mods DapperSight may read from) on or off for
+     * the whole server. Administrators only: one server-wide setting about
+     * another mod's data is not something every player should decide.
+     */
+    public static final PermissionQuery INTEGRATIONS = PermissionQuery.of("dappersight.admin.integrations");
+
+    /**
      * Settings only administrators may change unless the server grants the node to
      * others. Container contents would let players look into each other's chests.
      */
@@ -72,6 +79,7 @@ public final class DapperSightPermissions {
      */
     public static void register() {
         PermissionsModule.registerPermission(ADMIN.getId(), HytalePermissionsProvider.GROUP_ADMIN);
+        PermissionsModule.registerPermission(INTEGRATIONS.getId(), HytalePermissionsProvider.GROUP_ADMIN);
         PermissionsModule.registerPermission(SETTINGS.getId(), HytalePermissionsProvider.DEFAULT_GROUP);
         PermissionsModule.registerPermission(RESET.getId(), HytalePermissionsProvider.DEFAULT_GROUP);
         BY_SETTING.forEach((setting, node) -> PermissionsModule.registerPermission(node.getId(),

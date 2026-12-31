@@ -14,6 +14,7 @@ DapperSight adds a small panel to the Hytale HUD that names whatever is under yo
 - Creatures behind walls are never shown: the HUD follows what you can actually see
 - Panel that sizes itself to its content, so long names are never cut off
 - Freely positionable HUD that always stays fully on screen
+- Optional claims integration: a Claim line for claimed blocks, and contents hidden where you have no access
 - Separate colours for every line, each line's label, the background and the border
 - Live preview of your own HUD in the settings page
 - Per-player settings with persistent storage
@@ -26,9 +27,10 @@ DapperSight adds a small panel to the Hytale HUD that names whatever is under yo
 
 DapperSight supports integration with the following mods:
 - DapperMap - DapperSight uses the creature and player icons DapperMap has already made instead of drawing its own.
+- SimpleClaims - When a block is inside a claim, the HUD shows a Claim line naming the claim's party, and the container contents stay hidden from players who have no access there.
 - LuckPerms - The DapperSight permission structure supports configuration by LuckPerms.
 
-Both are optional. DapperSight is fully functional without them.
+All are optional. DapperSight is fully functional without them.
 
 ## Using DapperSight
 
@@ -81,6 +83,12 @@ When DapperMap is installed, DapperSight uses its icons instead, so they don't h
 **Container Contents** shows how many slots of a container are used, and a grid of up to 16 different items with their amounts. Equal items in different slots are counted together, and any further items are summarised as `(+N more)`. A loot container that nobody has opened yet shows `Not opened yet`, because Hytale only creates its items when it is first opened.
 
 This setting is off by default, and only administrators may change it, because it shows what is inside **every** container, including other players' chests. An administrator can grant it to others with `dappersight.command.display.contents`, or turn it on for everyone in the server defaults.
+
+### Claims integration
+
+When a supported claims mod is installed and the integration is on, and **Container Contents** is on, a claimed block gains a **Claim** line naming the claim's party. Inside a claim, the contents grid is shown only to players who may use containers there, as decided by the claims mod itself; everyone else sees the Claim line without the contents, so they know the block is claimed rather than empty.
+
+Outside claims, and with no claims mod installed, nothing changes. Administrators switch integrations server-wide with `/dappersight integration <id> <on|off>`; turning one off removes its Claim line and restores the normal contents behaviour for every player.
 
 ### Interface Scale
 
@@ -172,6 +180,17 @@ Examples:
 | Command | Description |
 | --- | --- |
 | `/dappersight admin` | Open the server defaults page |
+| `/dappersight integration` | List the integrations and whether each is on |
+| `/dappersight integration <id> <on\|off>` | Switch one integration on or off for the whole server |
+
+Examples:
+
+```text
+/ds integration
+/ds integration simpleclaims off
+```
+
+Requires `dappersight.admin.integrations` (administrators only by default).
 
 ## Permissions
 
@@ -180,6 +199,7 @@ DapperSight keeps player permissions and administrator access in separate branch
 ```text
 dappersight.command.<setting>
 dappersight.admin
+dappersight.admin.integrations
 ```
 
 Every setting and every colour has its own permission node. The same node controls the settings page and, where there is one, the matching command.
@@ -255,6 +275,8 @@ This permission allows an in-game player to:
 
 The admin permission is granted to Hytale's operator group by default. If another permission provider is installed, the same node can be granted or denied through that provider.
 
+The integrations switch (`/dappersight integration`) sits in the same branch and is controlled by its own node, `dappersight.admin.integrations`, also granted to Hytale's operator group by default.
+
 Granting `dappersight.command.*` does **not** grant `dappersight.admin`.
 
 ## Saved files
@@ -265,6 +287,7 @@ DapperSight keeps its files in its own data folder on the server:
 | --- | --- |
 | `admin-defaults.json` | Server defaults that differ from the mod defaults |
 | `players/<uuid>.json` | One player's own changes |
+| `integrations.json` | Integrations switched off server-wide (only present when one is off) |
 | `icon-cache/` | Creature and player pictures drawn by DapperSight (up to about 32 MB, tidied at each server start) |
 
 A settings file exists only while there is something to save, so a missing file simply means that the defaults are used. The icon cache can be deleted while the server is stopped; the pictures are drawn again when needed.
@@ -273,3 +296,4 @@ A settings file exists only while there is something to save, so a missing file 
 
 - Hytale server 0.8.0 or later
 - DapperMap (optional)
+- SimpleClaims (optional, for the claims integration)

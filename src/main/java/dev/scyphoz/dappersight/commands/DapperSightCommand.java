@@ -15,6 +15,7 @@ import com.hypixel.hytale.server.core.universe.world.World;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import dev.scyphoz.dappersight.DapperSight;
 import dev.scyphoz.dappersight.config.HudSetting;
+import dev.scyphoz.dappersight.config.IntegrationConfig;
 import dev.scyphoz.dappersight.config.HudSettings;
 import dev.scyphoz.dappersight.pages.DapperSightSettingsPage;
 import dev.scyphoz.dappersight.permissions.DapperSightPermissions;
@@ -36,6 +37,7 @@ import java.util.stream.Collectors;
  *   <li>{@code /dappersight colour <target> <#hex>} — change a colour directly</li>
  *   <li>{@code /dappersight scale <percent>} — change the interface scale</li>
  *   <li>{@code /dappersight admin} — opens the server defaults page (administrators)</li>
+ *   <li>{@code /dappersight integration <id> <on|off>} — switches an integration (administrators)</li>
  * </ul>
  *
  * Changes show on the HUD by themselves: it notices new settings on the next tick.
@@ -58,6 +60,7 @@ public class DapperSightCommand extends AbstractPlayerCommand {
         this.addSubCommand(new ToggleCommand("off", "Hide your DapperSight HUD.", false));
         this.addSubCommand(new PageCommand("settings", "Open the DapperSight settings page.", false));
         this.addSubCommand(new PageCommand("admin", "Open the DapperSight server defaults page.", true));
+        this.addSubCommand(new IntegrationCommand());
         this.addSubCommand(new ColourCommand());
         this.addSubCommand(new ScaleCommand());
     }
@@ -71,7 +74,9 @@ public class DapperSightCommand extends AbstractPlayerCommand {
         boolean on = DapperSight.settings().allowed(playerRef).isOn(HudSetting.ENABLED);
         context.sendMessage(Message.raw("DapperSight is " + (on ? "on." : "off.")));
         context.sendMessage(Message.raw("Commands: on | off | settings | colour <" + COLOUR_NAMES + "> <#RRGGBB>"
-                + " | scale <75-160>" + (playerRef.hasPermission(DapperSightPermissions.ADMIN) ? " | admin" : "")));
+                + " | scale <75-160>" + (playerRef.hasPermission(DapperSightPermissions.ADMIN) ? " | admin" : "")
+                + (playerRef.hasPermission(DapperSightPermissions.INTEGRATIONS)
+                        ? " | integration <" + String.join("|", IntegrationConfig.SUPPORTED) + "> <on|off>" : "")));
     }
 
     /** Changes one of the player's own settings and saves it. */
@@ -207,6 +212,63 @@ public class DapperSightCommand extends AbstractPlayerCommand {
             int stop = HudSetting.nearestScaleStop(value);
             change(playerRef, HudSetting.SCALE_PERCENT, stop);
             context.sendMessage(Message.raw("DapperSight interface scale set to " + stop + "."));
+        }
+    }
+
+    /**
+     * /dappersight integration <id> <on|off> — switches an integration for the
+     * whole server. Bare, it lists the integrations and their state, so an
+     * administrator can see what exists before changing anything.
+     */
+    private static class IntegrationCommand extends AbstractPlayerCommand {
+
+        IntegrationCommand() {
+            super("integration", "Switch a DapperSight integration on or off.");
+            this.requirePermission(DapperSightPermissions.INTEGRATIONS);
+            // No typed arguments are declared, so the parser would reject any input
+            // beyond the bare command ("expected 0 parameters"). Allowing extra
+            // arguments lets the bare list and the two-token switch through, and the
+            // raw input is parsed below, as the colour command does.
+            this.setAllowsExtraArguments(true);
+        }
+
+        @Override
+        protected void execute(@Nonnull CommandContext context, @Nonnull Store<EntityStore> store,
+                               @Nonnull Ref<EntityStore> ref, @Nonnull PlayerRef playerRef, @Nonnull World world) {
+            String[] parts = Arrays.stream(context.getInputString().trim().split("\\s+"))
+                    .skip(this.countParents() + 1L)
+                    .map(part -> part.toLowerCase(Locale.ROOT))
+                    .toArray(String[]::new);
+            if (parts.length == 0) {
+                context.sendMessage(Message.raw("Integrations (server-wide):"));
+                for (String id : IntegrationConfig.SUPPORTED.stream().sorted().toList()) {
+                    context.sendMessage(Message.raw("  " + id + ": "
+                            + (IntegrationConfig.isEnabled(id) ? "on" : "off")));
+                }
+                context.sendMessage(Message.raw("Use /dappersight integration <id> <on|off> to change one."));
+                return;
+            }
+            if (parts.length < 2) {
+                context.sendMessage(Message.raw("Usage: /dappersight integration <id> <on|off>"));
+                return;
+            }
+            if (!IntegrationConfig.SUPPORTED.contains(parts[0])) {
+                context.sendMessage(Message.raw("Unknown integration. Use one of: "
+                        + String.join(", ", IntegrationConfig.SUPPORTED.stream().sorted().toList()) + "."));
+                return;
+            }
+            Boolean enabled = switch (parts[1]) {
+                case "on" -> Boolean.TRUE;
+                case "off" -> Boolean.FALSE;
+                default -> null;
+            };
+            if (enabled == null) {
+                context.sendMessage(Message.raw("Use on or off."));
+                return;
+            }
+            IntegrationConfig.setEnabled(parts[0], enabled);
+            context.sendMessage(Message.raw("DapperSight " + parts[0] + " integration is "
+                    + (enabled ? "on." : "off.")));
         }
     }
 

@@ -41,6 +41,7 @@ import dev.scyphoz.dappersight.config.HudSettings;
 import dev.scyphoz.dappersight.hud.LookAtInfo.Line;
 import dev.scyphoz.dappersight.hud.LookAtInfo.Stack;
 import dev.scyphoz.dappersight.icons.EntityIcons;
+import dev.scyphoz.dappersight.integration.ClaimsIntegration;
 import dev.scyphoz.dappersight.util.DapperSightUtil;
 import org.joml.Vector2d;
 import org.joml.Vector3d;
@@ -270,9 +271,22 @@ public final class LookAtResolver {
                 lines.add(new Line(HudSetting.SOURCE_COLOUR, "Source: ", source));
             }
         }
+        // Claim information, when the SimpleClaims integration is on. The claim line and the
+        // contents share the Show Contents setting, so both appear or vanish together.
+        ClaimsIntegration.ClaimInfo claim = settings.isOn(HudSetting.SHOW_CONTENTS)
+                ? ClaimsIntegration.claimAt(playerRef, store.getExternalData().getWorld().getName(), base)
+                : null;
+        if (claim != null) {
+            lines.add(new Line(HudSetting.CONTENTS_COLOUR, "Claim: ", claim.display()));
+        }
         if (settings.isOn(HudSetting.SHOW_CONTENTS)) {
             ItemContainerBlock container = blockComponent(chunkStore, base, ItemContainerBlock.getComponentType());
-            if (container != null) {
+            if (container != null
+                    // In a claim the viewer has no container access in, the contents stay
+                    // hidden: showing them would reveal what the claim protects. Outside
+                    // claims, and with the integration off or missing, nothing changes.
+                    // The claim line above still shows either way.
+                    && (claim == null || claim.containerAccess())) {
                 addContents(lines, contents, container.getItemContainer(), container.getDroplist() != null);
             }
         }
