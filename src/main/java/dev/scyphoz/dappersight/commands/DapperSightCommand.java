@@ -37,7 +37,9 @@ import java.util.stream.Collectors;
  *   <li>{@code /dappersight colour <target> <#hex>} — change a colour directly</li>
  *   <li>{@code /dappersight scale <percent>} — change the interface scale</li>
  *   <li>{@code /dappersight admin} — opens the server defaults page (administrators)</li>
- *   <li>{@code /dappersight integration <id> <on|off>} — switches an integration (administrators)</li>
+ *   <li>{@code /dappersight admin integration <id> <on|off>} — switches an integration</li>
+ *   <li>{@code /dappersight admin restrict <setting> <on|off>} — locks a toggle setting
+ *       off server-wide</li>
  * </ul>
  *
  * Changes show on the HUD by themselves: it notices new settings on the next tick.
@@ -48,6 +50,10 @@ public class DapperSightCommand extends AbstractPlayerCommand {
     private static final String COLOUR_NAMES = HudSetting.COLOURS.stream()
             .map(HudSetting::colourName).collect(Collectors.joining("|"));
 
+    /** "enabled|show-icon|...": the keys accepted by the restrict command, one per toggle. */
+    private static final String TOGGLE_KEYS = HudSetting.TOGGLES.stream()
+            .map(setting -> setting.key).collect(Collectors.joining("|"));
+
     public DapperSightCommand(String name, String description) {
         super(name, description);
         this.addAliases("ds"); // Short alias.
@@ -55,12 +61,12 @@ public class DapperSightCommand extends AbstractPlayerCommand {
         // The bare command only reports status. Each sub-command checks its own node.
         this.requireNoPermission();
 
-        // Register sub-commands.
+        // Register sub-commands. The administrator controls live under "admin"
+        // (its own dispatch command), as in DapperMap, not at the root.
         this.addSubCommand(new ToggleCommand("on", "Show your DapperSight HUD.", true));
         this.addSubCommand(new ToggleCommand("off", "Hide your DapperSight HUD.", false));
-        this.addSubCommand(new PageCommand("settings", "Open the DapperSight settings page.", false));
-        this.addSubCommand(new PageCommand("admin", "Open the DapperSight server defaults page.", true));
-        this.addSubCommand(new IntegrationCommand());
+        this.addSubCommand(new PageCommand("settings", "Open the DapperSight settings page."));
+        this.addSubCommand(new AdminCommand());
         this.addSubCommand(new ColourCommand());
         this.addSubCommand(new ScaleCommand());
     }
@@ -73,10 +79,14 @@ public class DapperSightCommand extends AbstractPlayerCommand {
                            @Nonnull Ref<EntityStore> ref, @Nonnull PlayerRef playerRef, @Nonnull World world) {
         boolean on = DapperSight.settings().allowed(playerRef).isOn(HudSetting.ENABLED);
         context.sendMessage(Message.raw("DapperSight is " + (on ? "on." : "off.")));
+        // The admin controls (integrations, restrictions) sit under "admin" now, so
+        // they are listed there, behind the one admin node.
         context.sendMessage(Message.raw("Commands: on | off | settings | colour <" + COLOUR_NAMES + "> <#RRGGBB>"
-                + " | scale <75-160>" + (playerRef.hasPermission(DapperSightPermissions.ADMIN) ? " | admin" : "")
-                + (playerRef.hasPermission(DapperSightPermissions.INTEGRATIONS)
-                        ? " | integration <" + String.join("|", IntegrationConfig.SUPPORTED) + "> <on|off>" : "")));
+                + " | scale <75-160>"
+                + (playerRef.hasPermission(DapperSightPermissions.ADMIN)
+                        ? " | admin | admin integration <" + String.join("|", IntegrationConfig.SUPPORTED)
+                                + "> <on|off> | admin restrict <" + TOGGLE_KEYS + "> <on|off>"
+                        : "")));
     }
 
     /** Changes one of the player's own settings and saves it. */
@@ -101,20 +111,23 @@ public class DapperSightCommand extends AbstractPlayerCommand {
         @Override
         protected void execute(@Nonnull CommandContext context, @Nonnull Store<EntityStore> store,
                                @Nonnull Ref<EntityStore> ref, @Nonnull PlayerRef playerRef, @Nonnull World world) {
+            // A server restriction forces the HUD off for everyone, so the switch answers
+            // with the reason instead of saving a value that cannot apply.
+            if (on && DapperSight.settings().restricted(HudSetting.ENABLED)) {
+                context.sendMessage(Message.raw("The DapperSight HUD is locked off server-wide."));
+                return;
+            }
             change(playerRef, HudSetting.ENABLED, on ? 1 : 0);
             context.sendMessage(Message.raw("DapperSight is " + (on ? "on." : "off.")));
         }
     }
 
-    /** /dappersight settings and /dappersight admin — open the settings page for either use. */
+    /** /dappersight settings — opens the player's own settings page. */
     private static class PageCommand extends AbstractPlayerCommand {
 
-        private final boolean admin;
-
-        PageCommand(String name, String description, boolean admin) {
+        PageCommand(String name, String description) {
             super(name, description);
-            this.admin = admin;
-            this.requirePermission(admin ? DapperSightPermissions.ADMIN : DapperSightPermissions.SETTINGS);
+            this.requirePermission(DapperSightPermissions.SETTINGS);
         }
 
         @Override
@@ -125,8 +138,42 @@ public class DapperSightCommand extends AbstractPlayerCommand {
                 context.sendMessage(Message.raw("Could not open the settings page."));
                 return;
             }
-            player.getPageManager().openCustomPage(ref, store, admin
-                    ? DapperSightSettingsPage.admin(playerRef, false) : DapperSightSettingsPage.player(playerRef));
+            player.getPageManager().openCustomPage(ref, store, DapperSightSettingsPage.player(playerRef));
+        }
+    }
+
+    /**
+     * /dappersight admin — the administrator dispatch, as in DapperMap. Bare, it
+     * opens the server defaults page; its sub-commands switch server-wide state
+     * (integrations and restrictions). Gated on the single {@code dappersight.admin}
+     * node, which covers the whole subtree.
+     *
+     * <p>No own-node-only {@code hasPermission} override is needed here, unlike
+     * DapperMap's GatedCommand. Hytale's default check recurses up the command tree
+     * and re-checks every parent's node, but in this subtree every command is gated
+     * by the same {@code dappersight.admin} node and the root command requires none,
+     * so an administrator passes every ancestor check. DapperMap needed the override
+     * because its root required {@code toggle} and its group commands had {@code help}
+     * nodes, which the recursion would pull in as unintended dependencies.
+     */
+    private static class AdminCommand extends AbstractPlayerCommand {
+
+        AdminCommand() {
+            super("admin", "Open the DapperSight server defaults page.");
+            this.requirePermission(DapperSightPermissions.ADMIN);
+            this.addSubCommand(new IntegrationCommand());
+            this.addSubCommand(new RestrictCommand());
+        }
+
+        @Override
+        protected void execute(@Nonnull CommandContext context, @Nonnull Store<EntityStore> store,
+                               @Nonnull Ref<EntityStore> ref, @Nonnull PlayerRef playerRef, @Nonnull World world) {
+            Player player = store.getComponent(ref, Player.getComponentType());
+            if (player == null) {
+                context.sendMessage(Message.raw("Could not open the settings page."));
+                return;
+            }
+            player.getPageManager().openCustomPage(ref, store, DapperSightSettingsPage.admin(playerRef, false));
         }
     }
 
@@ -216,15 +263,15 @@ public class DapperSightCommand extends AbstractPlayerCommand {
     }
 
     /**
-     * /dappersight integration <id> <on|off> — switches an integration for the
-     * whole server. Bare, it lists the integrations and their state, so an
+     * /dappersight admin integration <id> <on|off> — switches an integration for
+     * the whole server. Bare, it lists the integrations and their state, so an
      * administrator can see what exists before changing anything.
      */
     private static class IntegrationCommand extends AbstractPlayerCommand {
 
         IntegrationCommand() {
             super("integration", "Switch a DapperSight integration on or off.");
-            this.requirePermission(DapperSightPermissions.INTEGRATIONS);
+            this.requirePermission(DapperSightPermissions.ADMIN);
             // No typed arguments are declared, so the parser would reject any input
             // beyond the bare command ("expected 0 parameters"). Allowing extra
             // arguments lets the bare list and the two-token switch through, and the
@@ -245,11 +292,11 @@ public class DapperSightCommand extends AbstractPlayerCommand {
                     context.sendMessage(Message.raw("  " + id + ": "
                             + (IntegrationConfig.isEnabled(id) ? "on" : "off")));
                 }
-                context.sendMessage(Message.raw("Use /dappersight integration <id> <on|off> to change one."));
+                context.sendMessage(Message.raw("Use /dappersight admin integration <id> <on|off> to change one."));
                 return;
             }
             if (parts.length < 2) {
-                context.sendMessage(Message.raw("Usage: /dappersight integration <id> <on|off>"));
+                context.sendMessage(Message.raw("Usage: /dappersight admin integration <id> <on|off>"));
                 return;
             }
             if (!IntegrationConfig.SUPPORTED.contains(parts[0])) {
@@ -269,6 +316,63 @@ public class DapperSightCommand extends AbstractPlayerCommand {
             IntegrationConfig.setEnabled(parts[0], enabled);
             context.sendMessage(Message.raw("DapperSight " + parts[0] + " integration is "
                     + (enabled ? "on." : "off.")));
+        }
+    }
+
+    /**
+     * /dappersight admin restrict [<setting> <on|off>] — locks a toggle setting off
+     * for the whole server, whatever a player's permissions (the admin page's
+     * SERVER RESTRICTIONS section switches the same settings). Bare, it lists the
+     * seven settings and their state, so an administrator can see what exists
+     * before changing anything.
+     */
+    private static class RestrictCommand extends AbstractPlayerCommand {
+
+        RestrictCommand() {
+            super("restrict", "Lock a DapperSight setting off for the whole server.");
+            this.requirePermission(DapperSightPermissions.ADMIN);
+            // As the integration command: no typed arguments are declared, so the raw
+            // input carries the bare list and the two-token switch (see above).
+            this.setAllowsExtraArguments(true);
+        }
+
+        @Override
+        protected void execute(@Nonnull CommandContext context, @Nonnull Store<EntityStore> store,
+                               @Nonnull Ref<EntityStore> ref, @Nonnull PlayerRef playerRef, @Nonnull World world) {
+            String[] parts = Arrays.stream(context.getInputString().trim().split("\\s+"))
+                    .skip(this.countParents() + 1L)
+                    .map(part -> part.toLowerCase(Locale.ROOT))
+                    .toArray(String[]::new);
+            if (parts.length == 0) {
+                context.sendMessage(Message.raw("Server restrictions (RESTRICTED = locked off for everyone):"));
+                for (HudSetting setting : HudSetting.TOGGLES) {
+                    context.sendMessage(Message.raw("  " + setting.key + ": "
+                            + (DapperSight.settings().restricted(setting) ? "RESTRICTED" : "AVAILABLE")));
+                }
+                context.sendMessage(Message.raw("Use /dappersight admin restrict <setting> <on|off> to change one."));
+                return;
+            }
+            if (parts.length < 2) {
+                context.sendMessage(Message.raw("Usage: /dappersight admin restrict <setting> <on|off>"));
+                return;
+            }
+            HudSetting setting = HudSetting.find(parts[0]);
+            if (setting == null || setting.kind != HudSetting.Kind.TOGGLE) {
+                context.sendMessage(Message.raw("Unknown setting. Use one of: " + TOGGLE_KEYS.replace("|", ", ") + "."));
+                return;
+            }
+            Boolean on = switch (parts[1]) {
+                case "on" -> Boolean.TRUE;
+                case "off" -> Boolean.FALSE;
+                default -> null;
+            };
+            if (on == null) {
+                context.sendMessage(Message.raw("Use on or off."));
+                return;
+            }
+            DapperSight.settings().setRestricted(setting, on);
+            context.sendMessage(Message.raw("DapperSight " + setting.key + " is "
+                    + (on ? "RESTRICTED." : "AVAILABLE.")));
         }
     }
 

@@ -10,8 +10,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,6 +31,7 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>{@code admin-defaults.json}: the server defaults set by administrators</li>
  *   <li>{@code players/<uuid>.json}: one player's own changes</li>
+ *   <li>{@code restrictions.json}: the toggle settings the server has locked off</li>
  * </ul>
  *
  * <p>Each file holds only the values that differ from what it inherits (a player
@@ -42,6 +45,8 @@ public final class DapperSightSettingsStore {
 
     private static final String ADMIN_FILE = "admin-defaults.json";
     private static final String PLAYER_FOLDER = "players";
+    /** The toggle settings the server has locked off, as one entry each (see {@link #restricted}). */
+    private static final String RESTRICTIONS_FILE = "restrictions.json";
     /** Colours of every player, as saved before settings had a file per player. */
     private static final String LEGACY_FILE = "dappersight_colours.json";
 
@@ -51,9 +56,19 @@ public final class DapperSightSettingsStore {
     /** Matches "uuid:target": 0xRRGGBB in the legacy file. */
     private static final Pattern LEGACY_ENTRY =
             Pattern.compile("\"([0-9a-f-]{36}):([a-z]+)\"\\s*:\\s*0x([0-9A-Fa-f]{6})");
+    /** Matches "key": true in the restrictions file; only locks in force are written. */
+    private static final Pattern RESTRICTION_ENTRY =
+            Pattern.compile("\"([a-z-]+)\"\\s*:\\s*true");
 
     private final Path folder;
     private volatile HudSettings serverDefaults;
+    /**
+     * The toggle settings the server has locked off, like DapperMap's Cave Map restriction:
+     * a restricted setting is off for everyone, even players holding its node. Players'
+     * saved choices survive and resume when the restriction lifts. Saved in
+     * {@link #RESTRICTIONS_FILE}; empty when nothing is restricted.
+     */
+    private volatile Set<HudSetting> restricted = EnumSet.noneOf(HudSetting.class);
 
     /** Each online player's own changes. */
     private final Map<UUID, Map<HudSetting, Integer>> changes = new ConcurrentHashMap<>();
@@ -88,6 +103,8 @@ public final class DapperSightSettingsStore {
     private final Map<UUID, Object> writeLocks = new ConcurrentHashMap<>();
     /** Whether the server defaults have a write queued. */
     private final AtomicBoolean pendingDefaults = new AtomicBoolean();
+    /** Whether the restriction file has a write queued. */
+    private final AtomicBoolean pendingRestricted = new AtomicBoolean();
     /**
      * Attempts made for each queued write, so a failure is retried once. Touched
      * by the writer thread and by the shutdown path, so it is concurrent.
@@ -103,13 +120,20 @@ public final class DapperSightSettingsStore {
         this.folder = folder;
         importLegacyFile();
         this.serverDefaults = HudSettings.MOD_DEFAULTS.with(read(folder.resolve(ADMIN_FILE)));
+        this.restricted = readRestricted(folder.resolve(RESTRICTIONS_FILE));
     }
 
     /**
-     * The settings to use for a player: what they chose, except that a setting
-     * they may not change follows the server default. Taking a permission away
-     * therefore also ends what the player had set with it, within a second. Their
-     * choice stays saved and returns with the permission.
+     * The settings to use for a player. Every setting keeps the player's own value, even
+     * when the node for it is denied, so a saved choice survives until they can change it
+     * again: the permission gates edits, not what they see (DapperMap's merge model, where
+     * {@link DapperSightPermissions#merge} copies only permitted values on Apply/Reset).
+     *
+     * <p>Two things are forced off instead. A server-restricted toggle is off for everyone
+     * (see {@link #restricted}), whatever the player's node or saved value. Container
+     * contents reveal other players' data, so they never ride on a server default either:
+     * they are off unless this player holds the node. A player who had contents on and
+     * loses the node keeps it saved but not applied, and it returns with the node.
      */
     public HudSettings allowed(PlayerRef player) {
         HudSettings chosen = get(player.getUuid());
@@ -121,10 +145,13 @@ public final class DapperSightSettingsStore {
             return known.result();
         }
         HudSettings result = chosen;
-        for (HudSetting setting : HudSetting.values()) {
-            if (chosen.get(setting) != defaults.get(setting) && !DapperSightPermissions.mayChange(player, setting)) {
-                result = result.with(setting, defaults.get(setting));
+        for (HudSetting setting : HudSetting.TOGGLES) {
+            if (restricted.contains(setting) && result.get(setting) != 0) {
+                result = result.with(setting, 0);
             }
+        }
+        if (!DapperSightPermissions.mayChange(player, HudSetting.SHOW_CONTENTS)) {
+            result = result.with(HudSetting.SHOW_CONTENTS, 0);
         }
         allowed.put(player.getUuid(), new Allowed(chosen, defaults, now, result));
         return result;
@@ -248,6 +275,82 @@ public final class DapperSightSettingsStore {
         flush(() -> write(file, difference(serverDefaults, HudSettings.MOD_DEFAULTS)), "admin-defaults");
     }
 
+    /** Whether the server has locked this setting off for everyone (see {@link #setRestricted}). */
+    public boolean restricted(HudSetting setting) {
+        return restricted.contains(setting);
+    }
+
+    /**
+     * Locks a toggle setting off for the whole server, or lifts the lock, like DapperMap's
+     * Cave Map restriction. Restricted means off for everyone, even players holding the
+     * node; their saved choices survive and resume when the lock lifts. The cache is
+     * cleared here, so the change is live at once; the file is written on the settings
+     * I/O thread, so no caller ever waits for the disk.
+     */
+    public void setRestricted(HudSetting setting, boolean value) {
+        if (setting.kind != HudSetting.Kind.TOGGLE) return; // Only toggles can be restricted.
+        Set<HudSetting> updated = EnumSet.noneOf(HudSetting.class);
+        updated.addAll(restricted);
+        if (value) {
+            updated.add(setting);
+        } else {
+            updated.remove(setting);
+        }
+        this.restricted = updated;
+        allowed.clear(); // Rework every player's cached result with the new lock on next read.
+        if (pendingRestricted.compareAndSet(false, true)) {
+            schedule(this::flushRestricted);
+        }
+    }
+
+    /** Writes the queued restriction file. The field is read when it runs, so it holds the newest locks. */
+    private void flushRestricted() {
+        if (!pendingRestricted.compareAndSet(true, false)) return; // Already written, or nothing queued.
+        flush(() -> {
+            try {
+                writeRestricted(folder.resolve(RESTRICTIONS_FILE), restricted);
+            } catch (IOException e) {
+                throw new IllegalStateException("could not save " + RESTRICTIONS_FILE + ": " + e.getMessage(), e);
+            }
+        }, "restrictions");
+    }
+
+    /**
+     * Writes the restriction file, or deletes it when nothing is restricted: only the
+     * locks in force are entries, the same diff style as the settings files. Throws on
+     * failure, so {@link #flush} retries.
+     */
+    private static void writeRestricted(Path file, Set<HudSetting> settings) throws IOException {
+        if (settings.isEmpty()) {
+            Files.deleteIfExists(file);
+            return;
+        }
+        StringBuilder json = new StringBuilder("{");
+        for (HudSetting setting : settings) {
+            json.append(json.length() > 1 ? ",\n  \"" : "\n  \"").append(setting.key).append("\": true");
+        }
+        DapperSightUtil.writeAtomically(file, json.append("\n}\n").toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Reads the restriction file. Only locks in force are written, so an entry's presence
+     * is the lock. A missing or unreadable file leaves everything unrestricted, as before.
+     */
+    private static Set<HudSetting> readRestricted(Path file) {
+        Set<HudSetting> out = EnumSet.noneOf(HudSetting.class);
+        if (!Files.exists(file)) return out;
+        try {
+            Matcher entry = RESTRICTION_ENTRY.matcher(Files.readString(file, StandardCharsets.UTF_8));
+            while (entry.find()) {
+                HudSetting setting = HudSetting.find(entry.group(1));
+                if (setting != null && setting.kind == HudSetting.Kind.TOGGLE) out.add(setting);
+            }
+        } catch (IOException e) {
+            LOGGER.atWarning().log("DapperSight could not read %s: %s", file, e.getMessage());
+        }
+        return out;
+    }
+
     /**
      * Writes everything still queued and stops the writer thread. Called on
      * plugin shutdown, so a queued save is never lost on a reload.
@@ -266,12 +369,13 @@ public final class DapperSightSettingsStore {
             flushPlayer(player);
         }
         flushDefaults();
+        flushRestricted();
         writeLocks.clear();
     }
 
     /** Whether anything is still waiting to be written. */
     boolean hasPendingWrites() {
-        return !pendingWrites.isEmpty() || pendingDefaults.get();
+        return !pendingWrites.isEmpty() || pendingDefaults.get() || pendingRestricted.get();
     }
 
     /** Forgets a player who left. Their file stays. */

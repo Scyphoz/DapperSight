@@ -150,6 +150,18 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
         return adminMode || DapperSightPermissions.mayChange(playerRef, setting);
     }
 
+    /**
+     * Whether this page may change a setting: the permission for it, and — on a
+     * player's own page — the server has not restricted it. A restriction forces
+     * the setting off for everyone while their saved choice survives, so the
+     * page must neither edit it nor copy its forced-off draft value over the
+     * saved one on Apply/Reset. Server defaults are never restricted, so admin
+     * mode is unaffected.
+     */
+    private boolean canEdit(HudSetting setting) {
+        return mayChange(setting) && (adminMode || !DapperSight.settings().restricted(setting));
+    }
+
     private boolean mayReset() {
         return adminMode || playerRef.hasPermission(DapperSightPermissions.RESET);
     }
@@ -266,7 +278,7 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
         int index = 0;
         for (HudSetting setting : HudSetting.TOGGLES) {
             String row = "#SettingsList[" + index++ + "]";
-            boolean editable = mayChange(setting)
+            boolean editable = canEdit(setting)
                     && (setting == HudSetting.ENABLED || draft.isOn(HudSetting.ENABLED));
             ui.append("#SettingsList", editable ? "Pages/DapperSightToggleRow.ui" : "Pages/DapperSightDisabledRow.ui");
             ui.set(row + " #RowLabel.Text", setting.label);
@@ -277,7 +289,9 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
                 events.addEventBinding(CustomUIEventBindingType.Activating, row + " #BtnSlot[0]",
                         EventData.of("Action", "toggle").append("Value", setting.key), false);
             } else {
-                ui.set(row + " #ValueLabel.Text", mayChange(setting) ? "HUD is off" : "Locked by server");
+                // Locked rows show the setting's current state, greyed (the owner's
+                // ruling 2); rows disabled only by the main switch say so instead.
+                ui.set(row + " #ValueLabel.Text", canEdit(setting) ? "HUD is off" : lockedLabel(setting));
             }
             if (setting == HudSetting.ENABLED) {
                 // The Interface Scale row follows the main switch, before the
@@ -287,6 +301,61 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
                 ui.append("#SettingsList", "Pages/DapperSightSectionRow.ui");
                 ui.set("#SettingsList[" + index++ + "] #SectionLabel.Text", "INFORMATION");
             }
+        }
+        if (adminMode) renderRestrictions(ui, events, index);
+    }
+
+    /**
+     * What a locked row shows: the setting's current state, greyed — the owner's
+     * ruling 2, replacing "Locked by server". The main switch keeps the page's
+     * "HUD is on/off" wording; other switches read ON/OFF; a percentage reads
+     * its value, e.g. "100%".
+     */
+    private String lockedLabel(HudSetting setting) {
+        if (setting == HudSetting.ENABLED) {
+            return draft.isOn(HudSetting.ENABLED) ? "HUD is on" : "HUD is off";
+        }
+        return switch (setting.kind) {
+            case TOGGLE -> draft.isOn(setting) ? "ON" : "OFF";
+            case PERCENT -> draft.get(setting) + "%";
+            case COLOUR -> ""; // Colours have no locked rows: the tab closes when none is editable.
+        };
+    }
+
+    /** The note text above the admin page's restriction rows (rendered by DapperSightNoteRow.ui). */
+    private static final String RESTRICTION_NOTE =
+            "Restrictions lock a setting off for every player, whatever their permissions. "
+                    + "Saved choices are kept and resume when a restriction is lifted.";
+
+    /**
+     * The SERVER RESTRICTIONS section at the end of the admin page's Settings tab:
+     * a switch per toggle setting that locks it off for every player at once,
+     * independent of permissions (DapperMap's Cave Map restriction, generalised to
+     * all seven switches). Switches act at once, not through the draft, and leave
+     * the setting rows above alone: those edit the server defaults. The whole admin
+     * subtree sits behind the one {@code dappersight.admin} node, as in DapperMap,
+     * so every administrator who opens this page may flip every restriction.
+     */
+    private void renderRestrictions(UICommandBuilder ui, UIEventBuilder events, int index) {
+        ui.append("#SettingsList", "Pages/DapperSightSectionRow.ui");
+        ui.set("#SettingsList[" + index++ + "] #SectionLabel.Text", "SERVER RESTRICTIONS");
+        // The note is an ordinary appended row like every other row here, so the
+        // indexes below never depend on inline-markup behaviour.
+        ui.append("#SettingsList", "Pages/DapperSightNoteRow.ui");
+        ui.set("#SettingsList[" + index++ + "] #NoteLabel.Text", RESTRICTION_NOTE);
+        for (HudSetting setting : HudSetting.TOGGLES) {
+            String row = "#SettingsList[" + index++ + "]";
+            boolean restricted = DapperSight.settings().restricted(setting);
+            ui.append("#SettingsList", "Pages/DapperSightToggleRow.ui");
+            ui.set(row + " #RowLabel.Text", setting.label);
+            ui.set(row + " #RowDescription.Text", setting.description);
+            // The switch on means the restriction is on: locked off for everyone.
+            ui.set(row + " #ToggleOn.Visible", restricted);
+            ui.set(row + " #ToggleOff.Visible", !restricted);
+            ui.set(row + " #StateLabel.Text", restricted ? "RESTRICTED" : "AVAILABLE");
+            ui.append(row + " #BtnSlot", "Pages/DapperSightToggleButton.ui");
+            events.addEventBinding(CustomUIEventBindingType.Activating, row + " #BtnSlot[0]",
+                    EventData.of("Action", "restrict").append("Value", setting.key), false);
         }
     }
 
@@ -299,7 +368,7 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
     private void renderScale(UICommandBuilder ui, UIEventBuilder events, int index) {
         HudSetting setting = HudSetting.SCALE_PERCENT;
         String row = "#SettingsList[" + index + "]";
-        boolean editable = mayChange(setting) && draft.isOn(HudSetting.ENABLED);
+        boolean editable = canEdit(setting) && draft.isOn(HudSetting.ENABLED);
         ui.append("#SettingsList", editable
                 ? "Pages/DapperSightDropdownRow.ui"
                 : "Pages/DapperSightDisabledDropdownRow.ui");
@@ -312,7 +381,8 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
             events.addEventBinding(CustomUIEventBindingType.ValueChanged, dropdown,
                     EventData.of("Action", "scale").append("@Value", dropdown + ".Value"), false);
         } else {
-            ui.set(row + " #ValueLabel.Text", mayChange(setting) ? "HUD is off" : "Locked by server");
+            // Locked rows show the setting's current state, greyed (ruling 2): "100%" and the like.
+            ui.set(row + " #ValueLabel.Text", canEdit(setting) ? "HUD is off" : lockedLabel(setting));
         }
     }
 
@@ -609,6 +679,7 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
             }
             case "tab" -> openSection(ui, event.value);
             case "toggle" -> toggle(ui, events, HudSetting.find(event.value));
+            case "restrict" -> restrict(ui, events, HudSetting.find(event.value));
             case "colour_target" -> selectColour(ui, HudSetting.find(event.value));
             case "colour" -> pickColour(ui, event.colour);
             case "colour_reset" -> {
@@ -636,7 +707,7 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
 
     /** Changes one value in the draft. Returns false when it isn't permitted or is already that value. */
     private boolean change(HudSetting setting, int value) {
-        if (!mayChange(setting)) return false;
+        if (!canEdit(setting)) return false; // Restricted settings keep their saved value (see canEdit).
         HudSettings changed = draft.with(setting, value);
         if (changed.equals(draft)) return false;
         draft = changed;
@@ -667,6 +738,23 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
             renderToggle(ui, toggleRow(setting), setting);
         }
         renderPreview(ui);
+    }
+
+    /**
+     * Flips one server restriction on the admin page. It acts at once, not through
+     * the draft: restrictions are server-wide state, not a server default, and the
+     * setting rows above are left as they are. The whole list is rebuilt so the
+     * flipped row shows its new state and every row is re-bound.
+     */
+    private void restrict(UICommandBuilder ui, UIEventBuilder events, @Nullable HudSetting setting) {
+        // No separate permission check: the admin subtree is gated by the one
+        // dappersight.admin node, and handleDataEvent already refuses events from
+        // a player who is not an administrator while this admin-mode page is open.
+        if (!adminMode || setting == null || setting.kind != HudSetting.Kind.TOGGLE) {
+            return;
+        }
+        DapperSight.settings().setRestricted(setting, !DapperSight.settings().restricted(setting));
+        renderSettings(ui, events);
     }
 
     private void selectColour(UICommandBuilder ui, @Nullable HudSetting colour) {
@@ -738,10 +826,12 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
             if (event.y != null) change(HudSetting.POSITION_Y, event.y);
             if (event.colour != null) change(selectedColour, DapperSightUtil.rgb(event.colour));
         }
-        // Starts from everything the player chose, so choices they may not change now stay saved.
+        // Starts from everything the player chose, so choices they may not change now
+        // stay saved. Restricted settings are skipped for the same reason: the draft
+        // holds their forced-off value, and copying it would destroy the saved choice.
         HudSettings result = adminMode ? saved() : DapperSight.settings().get(playerRef.getUuid());
         for (HudSetting setting : HudSetting.values()) {
-            if (mayChange(setting)) result = result.with(setting, draft.get(setting));
+            if (canEdit(setting)) result = result.with(setting, draft.get(setting));
         }
         if (adminMode) {
             DapperSight.settings().saveServerDefaults(result);

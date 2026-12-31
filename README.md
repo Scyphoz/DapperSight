@@ -82,13 +82,13 @@ When DapperMap is installed, DapperSight uses its icons instead, so they don't h
 
 **Container Contents** shows how many slots of a container are used, and a grid of up to 16 different items with their amounts. Equal items in different slots are counted together, and any further items are summarised as `(+N more)`. A loot container that nobody has opened yet shows `Not opened yet`, because Hytale only creates its items when it is first opened.
 
-This setting is off by default, and only administrators may change it, because it shows what is inside **every** container, including other players' chests. An administrator can grant it to others with `dappersight.command.display.contents`, or turn it on for everyone in the server defaults.
+This setting is off by default, and only administrators have the permission by default, because it shows what is inside **every** container, including other players' chests. An administrator grants it to players with `dappersight.command.display.contents`. Turning it on in the server defaults does not force it on for players without that permission: without it, contents stay off for them whatever the default says. A player who has the permission inherits the server default and can then switch contents on or off for themselves. A server-wide restriction (below) can also lock contents off for everyone at once.
 
 ### Claims integration
 
 When a supported claims mod is installed and the integration is on, and **Container Contents** is on, a claimed block gains a **Claim** line naming the claim's party. Inside a claim, the contents grid is shown only to players who may use containers there, as decided by the claims mod itself; everyone else sees the Claim line without the contents, so they know the block is claimed rather than empty.
 
-Outside claims, and with no claims mod installed, nothing changes. Administrators switch integrations server-wide with `/dappersight integration <id> <on|off>`; turning one off removes its Claim line and restores the normal contents behaviour for every player.
+Outside claims, and with no claims mod installed, nothing changes. Administrators switch integrations server-wide with `/dappersight admin integration <id> <on|off>`; turning one off removes its Claim line and restores the normal contents behaviour for every player.
 
 ### Interface Scale
 
@@ -146,7 +146,7 @@ Once a player changes a setting, only the values that differ from the server def
 
 The server defaults are what a player inherits, not a limit on what they may choose. A setting a player has saved for themselves keeps their own value, even when an administrator later sets a different default. So an administrator who changes the defaults may still see their own HUD behave as they had it saved. What a player may change at all is decided by their permissions, not by the defaults.
 
-A setting that a player has no permission to change always follows the server default. If a permission is taken away, the player's own choice stops applying within about a second. It stays saved and returns if the permission is given back.
+A setting a player has no permission to change keeps the value they saved; it simply cannot be edited while the permission is missing, and the saved choice returns if the permission is given back. Container Contents is the exception: a player without `dappersight.command.display.contents` always has contents off, whatever the server default or their saved choice says, because contents reveal what is inside other players' containers.
 
 Administrators change the server defaults with `/dappersight admin`, or with the **Admin Settings** button on their own settings page. The page has the same tabs, and changes reach online players straight away.
 
@@ -180,17 +180,20 @@ Examples:
 | Command | Description |
 | --- | --- |
 | `/dappersight admin` | Open the server defaults page |
-| `/dappersight integration` | List the integrations and whether each is on |
-| `/dappersight integration <id> <on\|off>` | Switch one integration on or off for the whole server |
+| `/dappersight admin integration` | List the integrations and whether each is on |
+| `/dappersight admin integration <id> <on\|off>` | Switch one integration on or off for the whole server |
+| `/dappersight admin restrict` | List the seven toggle settings and whether each is restricted |
+| `/dappersight admin restrict <setting> <on\|off>` | Lock one toggle setting off for every player, or lift the lock |
 
 Examples:
 
 ```text
-/ds integration
-/ds integration simpleclaims off
+/ds admin integration
+/ds admin integration simpleclaims off
+/ds admin restrict show-contents on
 ```
 
-Requires `dappersight.admin.integrations` (administrators only by default).
+Requires `dappersight.admin` (administrators only by default).
 
 ## Permissions
 
@@ -199,7 +202,6 @@ DapperSight keeps player permissions and administrator access in separate branch
 ```text
 dappersight.command.<setting>
 dappersight.admin
-dappersight.admin.integrations
 ```
 
 Every setting and every colour has its own permission node. The same node controls the settings page and, where there is one, the matching command.
@@ -272,10 +274,12 @@ This permission allows an in-game player to:
 - Open `/dappersight admin`
 - View and change every server default, including Container Contents
 - Reset the server defaults to the mod defaults
+- Switch integrations with `/dappersight admin integration`
+- Lock or unlock server-wide restrictions with `/dappersight admin restrict`
 
 The admin permission is granted to Hytale's operator group by default. If another permission provider is installed, the same node can be granted or denied through that provider.
 
-The integrations switch (`/dappersight integration`) sits in the same branch and is controlled by its own node, `dappersight.admin.integrations`, also granted to Hytale's operator group by default.
+One node gates the whole administrator subtree. The integrations switch (`/dappersight admin integration`) and the server restrictions (`/dappersight admin restrict`, and the **Server Restrictions** section at the end of the admin settings page) are all controlled by `dappersight.admin`; there are no separate per-control admin nodes. A restriction locks one of the seven toggle settings off for every player at once, whatever their permissions; saved choices are kept and resume when the restriction is lifted.
 
 Granting `dappersight.command.*` does **not** grant `dappersight.admin`.
 
@@ -288,6 +292,7 @@ DapperSight keeps its files in its own data folder on the server:
 | `admin-defaults.json` | Server defaults that differ from the mod defaults |
 | `players/<uuid>.json` | One player's own changes |
 | `integrations.json` | Integrations switched off server-wide (only present when one is off) |
+| `restrictions.json` | Toggle settings locked off server-wide (only present when one is restricted) |
 | `icon-cache/` | Creature and player pictures drawn by DapperSight (up to about 32 MB, tidied at each server start) |
 
 A settings file exists only while there is something to save, so a missing file simply means that the defaults are used. The icon cache can be deleted while the server is stopped; the pictures are drawn again when needed.

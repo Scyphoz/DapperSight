@@ -1,0 +1,4 @@
+// A helper note under a section heading: small grey wrapping text, no control. Added by the server.
+Group { Anchor: (Height: 44); Padding: (Left: 2, Right: 2, Top: 2, Bottom: 2);
+  Label #NoteLabel { Anchor: (Full: 0); Style: (FontSize: 10, Wrap: true, TextColor: #8f97af, HorizontalAlignment: Start, VerticalAlignment: Center); }
+}
