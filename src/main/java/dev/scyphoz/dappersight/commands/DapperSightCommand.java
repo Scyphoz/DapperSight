@@ -84,7 +84,10 @@ public class DapperSightCommand extends AbstractPlayerCommand {
         context.sendMessage(Message.raw("Commands: on | off | settings | colour <" + COLOUR_NAMES + "> <#RRGGBB>"
                 + " | scale <75-160>"
                 + (playerRef.hasPermission(DapperSightPermissions.ADMIN)
-                        ? " | admin | admin integration <" + String.join("|", IntegrationConfig.SUPPORTED)
+                        // Sorted, like the list and error message below: a Set's order is
+                        // not stable between restarts, and the help text should not flicker.
+                        ? " | admin | admin integration <"
+                                + IntegrationConfig.SUPPORTED.stream().sorted().collect(Collectors.joining("|"))
                                 + "> <on|off> | admin restrict <" + TOGGLE_KEYS + "> <on|off>"
                         : "")));
     }

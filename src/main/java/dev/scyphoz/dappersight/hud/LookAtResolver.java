@@ -271,7 +271,7 @@ public final class LookAtResolver {
                 lines.add(new Line(HudSetting.SOURCE_COLOUR, "Source: ", source));
             }
         }
-        // Claim information, when the SimpleClaims integration is on. The claim line and the
+        // Claim information, when a claims integration is on. The claim line and the
         // contents share the Show Contents setting, so both appear or vanish together.
         ClaimsIntegration.ClaimInfo claim = settings.isOn(HudSetting.SHOW_CONTENTS)
                 ? ClaimsIntegration.claimAt(playerRef, store.getExternalData().getWorld().getName(), base)

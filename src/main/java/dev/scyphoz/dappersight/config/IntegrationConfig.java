@@ -29,9 +29,10 @@ public final class IntegrationConfig {
      * The integrations DapperSight knows how to talk to. Each entry pairs an id
      * with its name as the Integrations tab shows it.
      */
-    public static final Set<String> SUPPORTED = Set.of("simpleclaims");
+    public static final Set<String> SUPPORTED = Set.of("simpleclaims", "betterclaim");
     /** What each id means, for the Integrations tab. */
     public static final String SIMPLE_CLAIMS_NAME = "SimpleClaims";
+    public static final String BETTER_CLAIM_NAME = "BetterClaim";
 
     private static final HytaleLogger LOGGER = HytaleLogger.get("DapperSight");
 

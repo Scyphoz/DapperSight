@@ -28,6 +28,7 @@ DapperSight adds a small panel to the Hytale HUD that names whatever is under yo
 DapperSight supports integration with the following mods:
 - DapperMap - DapperSight uses the creature and player icons DapperMap has already made instead of drawing its own.
 - SimpleClaims - When a block is inside a claim, the HUD shows a Claim line naming the claim's party, and the container contents stay hidden from players who have no access there.
+- BetterClaim - The same Claim line and access-aware container contents, from BetterClaim's claims.
 - LuckPerms - The DapperSight permission structure supports configuration by LuckPerms.
 
 All are optional. DapperSight is fully functional without them.
