@@ -93,8 +93,9 @@ public final class DapperSightPermissions {
         node("display.tier", HudSetting.SHOW_TIER);
         node("display.source", HudSetting.SHOW_SOURCE);
         node("display.contents", HudSetting.SHOW_CONTENTS);
-        // Interface Scale (a dropdown) and Position (both axes behind one node).
-        node("scale", HudSetting.SCALE_PERCENT);
+        // Interface Scale also sits under the display prefix, its row living on the
+        // Display tab. Position has both axes behind one node.
+        node("display.scale", HudSetting.SCALE_PERCENT);
         node("position", HudSetting.POSITION_X, HudSetting.POSITION_Y);
         // Colours: one node per colour, copying only that colour.
         for (HudSetting colour : HudSetting.COLOURS) {

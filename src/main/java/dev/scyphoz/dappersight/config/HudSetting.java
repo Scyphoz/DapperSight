@@ -30,8 +30,9 @@ public enum HudSetting {
             "Show what is inside chests and other containers without opening them."),
 
     // Interface Scale, like DapperMap's: every HUD size, in percent, from a fixed
-    // list of stops (see SCALE_STOPS).
-    SCALE_PERCENT(Kind.PERCENT, "hud-scale", 100, "scale", "Interface Scale",
+    // list of stops (see SCALE_STOPS). The node shares the display prefix, as the
+    // scale row lives on the Display tab.
+    SCALE_PERCENT(Kind.PERCENT, "hud-scale", 100, "display.scale", "Interface Scale",
             "Make the whole HUD larger or smaller."),
 
     // Both axes are one choice to a player, so they share a node.

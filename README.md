@@ -92,7 +92,7 @@ Outside claims, and with no claims mod installed, nothing changes. Administrator
 
 ### Interface Scale
 
-The whole HUD, including its icon, text and background, can be made larger or smaller from a fixed list of sizes: 75%, 85%, 100%, 110%, 125%, 140% and 160% (default: 100%). The settings page has an Interface Scale dropdown; `/dappersight scale <75-160>` does the same from chat, choosing the nearest size on the list. Players need `dappersight.command.scale`.
+The whole HUD, including its icon, text and background, can be made larger or smaller from a fixed list of sizes: 75%, 85%, 100%, 110%, 125%, 140% and 160% (default: 100%). The settings page has an Interface Scale dropdown; `/dappersight scale <75-160>` does the same from chat, choosing the nearest size on the list. Players need `dappersight.command.display.scale`.
 
 ### HUD positioning
 
@@ -128,9 +128,11 @@ Colours may also be changed with `/dappersight colour`, using hexadecimal `#RRGG
 
 The settings interface is divided into three tabs:
 
-- **Settings:** Turn the whole HUD, and each piece of information, on or off
+- **Display:** Turn the whole HUD, and each piece of information, on or off
 - **Colours:** The colour editor
 - **Position:** Quick placement and fine adjustment
+
+Administrators get a fourth tab, **Restrictions**, which locks settings off server-wide.
 
 The preview beside the settings is your own HUD, showing whatever you are looking at, or last looked at. It keeps following that while the page is open and shows every change straight away. If you haven't looked at anything yet, an example block is shown. The Position tab shows a miniature screen instead.
 
@@ -225,7 +227,7 @@ To block one setting:
 
 | Wildcard | Covers |
 | --- | --- |
-| `dappersight.command.display.*` | Every piece of information, including Container Contents |
+| `dappersight.command.display.*` | Every Display tab node, including Container Contents and Interface Scale |
 | `dappersight.command.colours.*` | Every colour |
 | `dappersight.command.*` | Every player-facing DapperSight command and setting (never admin) |
 
@@ -252,6 +254,7 @@ All player nodes start with `dappersight.command.`.
 | `display.tier` | Bench Tier |
 | `display.source` | Block Source |
 | `display.contents` | Container Contents (operators only by default) |
+| `display.scale` | Interface Scale, in the settings page and with `/dappersight scale` |
 
 **Colours**
 
@@ -279,7 +282,7 @@ This permission allows an in-game player to:
 
 The admin permission is granted to Hytale's operator group by default. If another permission provider is installed, the same node can be granted or denied through that provider.
 
-One node gates the whole administrator subtree. The integrations switch (`/dappersight admin integration`) and the server restrictions (`/dappersight admin restrict`, and the **Server Restrictions** section at the end of the admin settings page) are all controlled by `dappersight.admin`; there are no separate per-control admin nodes. A restriction locks one of the seven toggle settings off for every player at once, whatever their permissions; saved choices are kept and resume when the restriction is lifted.
+One node gates the whole administrator subtree. The integrations switch (`/dappersight admin integration`) and the server restrictions (`/dappersight admin restrict`, and the **Restrictions** tab on the admin settings page) are all controlled by `dappersight.admin`; there are no separate per-control admin nodes. A restriction locks one of the seven toggle settings off for every player at once, whatever their permissions; saved choices are kept and resume when the restriction is lifted. On the Restrictions tab the switches are a draft: they save when you press **Apply** and are discarded if you press **Cancel** or close the page, like every other change on the page.
 
 Granting `dappersight.command.*` does **not** grant `dappersight.admin`.
 
