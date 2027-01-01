@@ -282,10 +282,15 @@ public final class LookAtResolver {
         if (settings.isOn(HudSetting.SHOW_CONTENTS)) {
             ItemContainerBlock container = blockComponent(chunkStore, base, ItemContainerBlock.getComponentType());
             if (container != null
+                    // The contents privacy lock: when an installed claims mod's gating
+                    // cannot be honoured (its integration is off, or its API could not
+                    // be read), contents stay hidden for everyone. This sits outside
+                    // the Show Contents setting and the server restrictions, so
+                    // neither can override it.
+                    && !ClaimsIntegration.contentsLockedOff()
                     // In a claim the viewer has no container access in, the contents stay
                     // hidden: showing them would reveal what the claim protects. Outside
-                    // claims, and with the integration off or missing, nothing changes.
-                    // The claim line above still shows either way.
+                    // claims, nothing changes. The claim line above still shows either way.
                     && (claim == null || claim.containerAccess())) {
                 addContents(lines, contents, container.getItemContainer(), container.getDroplist() != null);
             }

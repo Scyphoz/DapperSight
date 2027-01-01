@@ -17,6 +17,7 @@ import dev.scyphoz.dappersight.DapperSight;
 import dev.scyphoz.dappersight.config.HudSetting;
 import dev.scyphoz.dappersight.config.IntegrationConfig;
 import dev.scyphoz.dappersight.config.HudSettings;
+import dev.scyphoz.dappersight.integration.ClaimsIntegration;
 import dev.scyphoz.dappersight.pages.DapperSightSettingsPage;
 import dev.scyphoz.dappersight.permissions.DapperSightPermissions;
 import dev.scyphoz.dappersight.util.DapperSightUtil;
@@ -295,6 +296,13 @@ public class DapperSightCommand extends AbstractPlayerCommand {
                     context.sendMessage(Message.raw("  " + id + ": "
                             + (IntegrationConfig.isEnabled(id) ? "on" : "off")));
                 }
+                // The contents privacy lock is not obvious from the on/off states
+                // alone: an installed mod whose integration is off, or whose API
+                // could not be read, hides container contents for everyone.
+                if (ClaimsIntegration.contentsLockedOff()) {
+                    context.sendMessage(Message.raw("Note: an installed claims mod's gating is off or unreadable,"
+                            + " so container contents are hidden for every player."));
+                }
                 context.sendMessage(Message.raw("Use /dappersight admin integration <id> <on|off> to change one."));
                 return;
             }
@@ -319,6 +327,13 @@ public class DapperSightCommand extends AbstractPlayerCommand {
             IntegrationConfig.setEnabled(parts[0], enabled);
             context.sendMessage(Message.raw("DapperSight " + parts[0] + " integration is "
                     + (enabled ? "on." : "off.")));
+            // Switching an installed mod's integration off engages the contents
+            // privacy lock, so the administrator is told the consequence rather
+            // than left to find hidden contents a mystery.
+            if (!enabled && ClaimsIntegration.installed(parts[0])) {
+                context.sendMessage(Message.raw("Note: " + parts[0] + " is installed on this server,"
+                        + " so container contents are now hidden for everyone until you switch it back on."));
+            }
         }
     }
 

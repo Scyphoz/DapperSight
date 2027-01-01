@@ -63,6 +63,20 @@ public final class BetterClaimIntegration {
                        @Nullable Method nameOf) {
     }
 
+    /**
+     * Whether every method the claim look-up needs was found. The two name
+     * methods are the optional personal-claim source and do not count here:
+     * without them a personal claim reads "Unknown party", but the look-up still
+     * works, so the contents privacy lock is not engaged by their absence.
+     */
+    private static boolean usable(Api api) {
+        return api != null && api.getInstance() != null && api.territoryAt() != null
+                && api.checkProtection() != null && api.isWilderness() != null
+                && api.territoryOwner() != null && api.partyManagerInstance() != null
+                && api.partyByPlayer() != null && api.partyName() != null
+                && api.chestPermission() != null;
+    }
+
     @Nullable
     private static volatile Api api;
 
@@ -106,11 +120,7 @@ public final class BetterClaimIntegration {
             return known.info();
         }
         Api found = find();
-        if (found == null || found.getInstance() == null || found.territoryAt() == null
-                || found.checkProtection() == null || found.isWilderness() == null
-                || found.territoryOwner() == null || found.partyManagerInstance() == null
-                || found.partyByPlayer() == null || found.partyName() == null
-                || found.chestPermission() == null) {
+        if (!usable(found)) {
             return null;
         }
         try {
@@ -186,6 +196,39 @@ public final class BetterClaimIntegration {
     /** Forgets every cached answer, so the next look-up asks BetterClaim afresh. */
     public static void clearCache() {
         CACHE.clear();
+    }
+
+    /**
+     * Whether BetterClaim is installed and enabled on the server. A PluginManager
+     * lookup only, with no reflection, so it is safe from the command thread as
+     * well as the world thread. Used to tell an administrator whether switching
+     * the integration off will engage the contents privacy lock.
+     */
+    public static boolean installed() {
+        try {
+            PluginManager plugins = PluginManager.get();
+            PluginBase plugin = plugins == null ? null : plugins.getPlugin(BETTER_CLAIM);
+            return plugin != null && plugin.isEnabled();
+        } catch (RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether BetterClaim is installed and enabled but DapperSight cannot honour
+     * its claim verdict: the integration is switched off, or its API could not be
+     * read. When true, container contents must stay hidden for everyone, because
+     * showing them would reveal what the claim protects without the claim's own
+     * access check. This is the contents privacy lock, which sits outside the
+     * Show Contents setting and the server restrictions. World thread only: it
+     * reads the cached API.
+     */
+    public static boolean gatingUnavailable() {
+        Api found = find();
+        if (found == null) {
+            return false; // Not installed, or not enabled on the server: nothing to protect.
+        }
+        return !IntegrationConfig.isEnabled("betterclaim") || !usable(found);
     }
 
     /**

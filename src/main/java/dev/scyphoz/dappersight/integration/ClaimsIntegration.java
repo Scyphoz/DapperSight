@@ -62,4 +62,34 @@ public final class ClaimsIntegration {
         SimpleClaimsIntegration.clearCache();
         BetterClaimIntegration.clearCache();
     }
+
+    /**
+     * Whether container contents must be hidden server-wide because an installed
+     * claims mod's gating cannot be honoured: its integration is switched off, or
+     * its API could not be read. This is the contents privacy lock. It sits
+     * outside the Show Contents setting and the server restrictions, so neither
+     * can override it, and the only way back is to switch the integration on
+     * again or remove the mod. With no claims mod installed and enabled it is
+     * false, and contents behave as without the integration. If two claims mods
+     * are installed, either one being unavailable engages the lock, so contents
+     * are never shown while any installed mod's verdict is not being honoured.
+     * World thread only.
+     */
+    public static boolean contentsLockedOff() {
+        return SimpleClaimsIntegration.gatingUnavailable()
+                || BetterClaimIntegration.gatingUnavailable();
+    }
+
+    /**
+     * Whether the claims mod behind an integration id is installed and enabled on
+     * the server, so an administrator switching that integration off can be told
+     * whether the contents privacy lock will engage. A PluginManager lookup only.
+     */
+    public static boolean installed(String id) {
+        return switch (id) {
+            case "simpleclaims" -> SimpleClaimsIntegration.installed();
+            case "betterclaim" -> BetterClaimIntegration.installed();
+            default -> false;
+        };
+    }
 }

@@ -55,6 +55,18 @@ public final class SimpleClaimsIntegration {
                        @Nullable Method partyName) {
     }
 
+    /**
+     * Whether every method the claim look-up needs was found. A method that has
+     * moved leaves its slot null and makes the whole look-up unusable, so the
+     * contents privacy lock can tell an installed but unreadable mod from a
+     * working integration.
+     */
+    private static boolean usable(Api api) {
+        return api != null && api.getInstance() != null && api.chunkRawCoords() != null
+                && api.allowedToInteract() != null && api.chunkPartyOwner() != null
+                && api.partyById() != null && api.partyName() != null;
+    }
+
     @Nullable
     private static volatile Api api;
 
@@ -98,9 +110,7 @@ public final class SimpleClaimsIntegration {
             return known.info();
         }
         Api found = find();
-        if (found == null || found.getInstance() == null || found.chunkRawCoords() == null
-                || found.allowedToInteract() == null || found.chunkPartyOwner() == null
-                || found.partyById() == null || found.partyName() == null) {
+        if (!usable(found)) {
             return null;
         }
         try {
@@ -150,6 +160,39 @@ public final class SimpleClaimsIntegration {
     /** Forgets every cached answer, so the next look-up asks SimpleClaims afresh. */
     public static void clearCache() {
         CACHE.clear();
+    }
+
+    /**
+     * Whether SimpleClaims is installed and enabled on the server. A PluginManager
+     * lookup only, with no reflection, so it is safe from the command thread as
+     * well as the world thread. Used to tell an administrator whether switching
+     * the integration off will engage the contents privacy lock.
+     */
+    public static boolean installed() {
+        try {
+            PluginManager plugins = PluginManager.get();
+            PluginBase plugin = plugins == null ? null : plugins.getPlugin(SIMPLE_CLAIMS);
+            return plugin != null && plugin.isEnabled();
+        } catch (RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
+    /**
+     * Whether SimpleClaims is installed and enabled but DapperSight cannot honour
+     * its claim verdict: the integration is switched off, or its API could not be
+     * read. When true, container contents must stay hidden for everyone, because
+     * showing them would reveal what the claim protects without the claim's own
+     * access check. This is the contents privacy lock, which sits outside the
+     * Show Contents setting and the server restrictions. World thread only: it
+     * reads the cached API.
+     */
+    public static boolean gatingUnavailable() {
+        Api found = find();
+        if (found == null) {
+            return false; // Not installed, or not enabled on the server: nothing to protect.
+        }
+        return !IntegrationConfig.isEnabled("simpleclaims") || !usable(found);
     }
 
     /**

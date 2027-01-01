@@ -89,7 +89,9 @@ This setting is off by default, and only administrators have the permission by d
 
 When a supported claims mod is installed and the integration is on, and **Container Contents** is on, a claimed block gains a **Claim** line naming the claim's party (or, for a BetterClaim personal claim with no party, its owner). Inside a claim, the contents grid is shown only to players who may use containers there, as decided by the claims mod itself; everyone else sees the Claim line without the contents, so they know the block is claimed rather than empty.
 
-Outside claims, and with no claims mod installed, nothing changes. Administrators switch integrations server-wide with `/dappersight admin integration <id> <on|off>`; turning one off removes its Claim line and restores the normal contents behaviour for every player.
+If a supported claims mod is installed but its integration is switched off, or DapperSight cannot read its API, container contents are hidden for **every** player — including administrators — until the integration is switched back on. This is a privacy lock: because the claims mod's own access check is not being applied, showing contents would reveal what the claim protects, so the lock cannot be overridden by the Container Contents setting or a server restriction.
+
+Outside claims, and with no claims mod installed, nothing changes. Administrators switch integrations server-wide with `/dappersight admin integration <id> <on|off>`; turning one off removes its Claim line and, while that mod is installed, hides container contents for every player (the command warns you when it does).
 
 ### Interface Scale
 
