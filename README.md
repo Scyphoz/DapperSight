@@ -89,9 +89,9 @@ This setting is off by default, and only administrators have the permission by d
 
 When a supported claims mod is installed and the integration is on, and **Container Contents** is on, a claimed block gains a **Claim** line naming the claim's party (or, for a BetterClaim personal claim with no party, its owner). Inside a claim, the contents grid is shown only to players who may use containers there, as decided by the claims mod itself; everyone else sees the Claim line without the contents, so they know the block is claimed rather than empty.
 
-If a supported claims mod is installed but its integration is switched off, or DapperSight cannot read its API, container contents are hidden for **every** player — including administrators — until the integration is switched back on. This is a privacy lock: because the claims mod's own access check is not being applied, showing contents would reveal what the claim protects, so the lock cannot be overridden by the Container Contents setting or a server restriction.
+If a supported claims mod is installed but its integration is switched off, or DapperSight cannot read its API, container contents are hidden for **every** player — including administrators — until the integration is switched back on. This is a privacy lock: because the claims mod's own access check is not being applied, showing contents would reveal what the claim protects, so the lock cannot be overridden by the Container Contents setting or a server restriction. While the lock is engaged, the Container Contents row on the settings page is disabled and its description names the claims mod causing it.
 
-Outside claims, and with no claims mod installed, nothing changes. Administrators switch integrations server-wide with `/dappersight admin integration <id> <on|off>`; turning one off removes its Claim line and, while that mod is installed, hides container contents for every player (the command warns you when it does).
+Outside claims, and with no claims mod installed, nothing changes. Administrators switch integrations server-wide from the **Integrations** tab on the admin settings page — one row per supported claims mod: a working switch for a mod DapperSight can read, and a disabled greyed-out row showing its saved state for a mod that is not installed or whose API cannot be read — or with `/dappersight admin integration <id> <on|off>`. Turning one off removes its Claim line and, while that mod is installed, hides container contents for every player; the tab's switch description and the command both warn you when it does. The DapperMap integration is not listed: turning it off would make two mods draw the same icons, so it is always on.
 
 ### Interface Scale
 
@@ -135,7 +135,7 @@ The settings interface is divided into three tabs:
 - **Colours:** The colour editor
 - **Position:** Quick placement and fine adjustment
 
-Administrators get a fourth tab, **Restrictions**, which locks settings off server-wide.
+Administrators get two more tabs: **Integrations**, which switches DapperSight's reading of each supported claims mod on or off for the whole server, and **Restrictions**, which locks settings off server-wide.
 
 The preview beside the settings is your own HUD, showing whatever you are looking at, or last looked at. It keeps following that while the page is open and shows every change straight away. If you haven't looked at anything yet, an example block is shown. The Position tab shows a miniature screen instead.
 
@@ -285,7 +285,7 @@ This permission allows an in-game player to:
 
 The admin permission is granted to Hytale's operator group by default. If another permission provider is installed, the same node can be granted or denied through that provider.
 
-One node gates the whole administrator subtree. The integrations switch (`/dappersight admin integration`) and the server restrictions (`/dappersight admin restrict`, and the **Restrictions** tab on the admin settings page) are all controlled by `dappersight.admin`; there are no separate per-control admin nodes. A restriction locks one of the seven toggle settings off for every player at once, whatever their permissions; saved choices are kept and resume when the restriction is lifted. On the Restrictions tab the switches are a draft: they save when you press **Apply** and are discarded if you press **Cancel** or close the page, like every other change on the page.
+One node gates the whole administrator subtree. The integrations switch (the **Integrations** tab on the admin settings page, and `/dappersight admin integration`) and the server restrictions (`/dappersight admin restrict`, and the **Restrictions** tab) are all controlled by `dappersight.admin`; there are no separate per-control admin nodes. A restriction locks one of the seven toggle settings off for every player at once, whatever their permissions; saved choices are kept and resume when the restriction is lifted. On both admin tabs the switches are a draft: they save when you press **Apply** and are discarded if you press **Cancel** or close the page, like every other change on the page.
 
 Granting `dappersight.command.*` does **not** grant `dappersight.admin`.
 

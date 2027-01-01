@@ -196,6 +196,17 @@ public final class SimpleClaimsIntegration {
     }
 
     /**
+     * Whether the mod is installed, enabled on the server, and DapperSight can
+     * read its API. A mod whose methods have moved returns false, so the
+     * Integrations tab can grey its row out rather than show a switch for a mod
+     * DapperSight cannot actually read. World thread only, like
+     * {@link #gatingUnavailable()}: it reads the cached API.
+     */
+    public static boolean apiReadable() {
+        return usable(find());
+    }
+
+    /**
      * The predicate is SimpleClaims' final fallback, reached only when no earlier
      * rule has granted the viewer access — a stranger to the claim's party, not
      * its owner, member or ally. False denies them, which is the answer this

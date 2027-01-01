@@ -17,11 +17,12 @@ import java.util.regex.Pattern;
  * JSON file in the plugin's data folder: {@code integrations.json}.
  *
  * <p>Every integration is on unless an entry says otherwise, so a server with
- * no file has the documented default behaviour. Only the Integrations tab can
- * change this: it is a server-wide decision about another mod's data, so it is
- * not a per-player setting. Changes are rare and made from the command thread,
- * so this class reads and writes synchronously; a failed write is reported
- * rather than retried, and the session still obeys the change.
+ * no file has the documented default behaviour. The Integrations tab and the
+ * admin integration command change this: it is a server-wide decision about
+ * another mod's data, so it is not a per-player setting. Changes are rare and
+ * made from the command thread, so this class reads and writes synchronously; a
+ * failed write is reported rather than retried, and the session still obeys the
+ * change.
  */
 public final class IntegrationConfig {
 
@@ -56,6 +57,18 @@ public final class IntegrationConfig {
     /** Whether DapperSight may read from an integration. Unknown ids are off. */
     public static boolean isEnabled(String id) {
         return SUPPORTED.contains(id) && !disabled.contains(id);
+    }
+
+    /**
+     * The integration's name as the Integrations tab shows it. Unknown ids fall
+     * back to the id itself, so a stray value is never shown as an empty label.
+     */
+    public static String displayName(String id) {
+        return switch (id) {
+            case "simpleclaims" -> SIMPLE_CLAIMS_NAME;
+            case "betterclaim" -> BETTER_CLAIM_NAME;
+            default -> id;
+        };
     }
 
     /**

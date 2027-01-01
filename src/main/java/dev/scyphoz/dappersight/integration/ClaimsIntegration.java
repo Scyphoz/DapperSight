@@ -92,4 +92,21 @@ public final class ClaimsIntegration {
             default -> false;
         };
     }
+
+    /**
+     * Whether DapperSight can actually read the claims mod behind an integration
+     * id: the mod is installed, enabled, and its API matches what the look-up
+     * needs. A mod whose API has moved returns false even when it is installed,
+     * so the Integrations tab can grey its row out and the Container Contents
+     * row can explain the privacy lock. Follows the same thread rules as
+     * {@link #contentsLockedOff()}, which the page and the admin command already
+     * call from their server-side handling.
+     */
+    public static boolean apiReadable(String id) {
+        return switch (id) {
+            case "simpleclaims" -> SimpleClaimsIntegration.apiReadable();
+            case "betterclaim" -> BetterClaimIntegration.apiReadable();
+            default -> false;
+        };
+    }
 }

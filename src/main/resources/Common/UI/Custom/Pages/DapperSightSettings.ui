@@ -1,7 +1,7 @@
 $C = "../Common.ui";
 
 // Settings page, shared by players and (as the server defaults) administrators;
-// administrators also get a Restrictions tab, as in DapperMap.
+// administrators also get an Integrations and a Restrictions tab, as in DapperMap.
 // Layout follows DapperMap's: navigation, the open section, and a preview beside it.
 // Empty "...Button" groups receive DapperSightButton.ui, which adds the hover effect.
 $C.@PageOverlay {
@@ -42,6 +42,15 @@ $C.@PageOverlay {
           Group #TabPositionButton { Anchor: (Full: 0); LayoutMode: Full; }
         }
         Group { Anchor: (Height: 4); }
+        // INTEGRATIONS: the administrator page only, like RESTRICTIONS below it;
+        // the server makes the frame visible in admin mode.
+        Group #TabIntegrationsFrame { Anchor: (Height: 50); LayoutMode: Full; Visible: false;
+          Group #TabIntegrationsActive { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 11); Visible: false; }
+          Label #TabIntegrationsLabel { Anchor: (Left: 52, Top: 0, Width: 132, Height: 50); Text: "INTEGRATIONS"; Style: (FontSize: 15, TextColor: #7f89a3, HorizontalAlignment: Start, VerticalAlignment: Center); }
+          AssetImage { Anchor: (Left: 24, Top: 15, Width: 20, Height: 20); AssetPath: "UI/Custom/Pages/DapperSightIconIntegrations.png"; }
+          Group #TabIntegrationsButton { Anchor: (Full: 0); LayoutMode: Full; }
+        }
+        Group { Anchor: (Height: 4); }
         // RESTRICTIONS: the administrator page only; the server makes the frame
         // visible in admin mode, as with DapperMap's Server Limits tab.
         Group #TabRestrictionsFrame { Anchor: (Height: 50); LayoutMode: Full; Visible: false;
@@ -67,6 +76,9 @@ $C.@PageOverlay {
 
             // DISPLAY: rows are added by the server, including the Interface Scale row.
             Group #DisplaySection { FlexWeight: 1; LayoutMode: TopScrolling; ScrollbarStyle: $C.@DefaultScrollbarStyle; Padding: (Right: 4); Group #DisplayList { LayoutMode: Top; } }
+
+            // INTEGRATIONS: the administrator page only; rows are added by the server and saved with Apply.
+            Group #IntegrationsSection { FlexWeight: 1; LayoutMode: TopScrolling; ScrollbarStyle: $C.@DefaultScrollbarStyle; Padding: (Right: 4); Visible: false; Group #IntegrationsList { LayoutMode: Top; } }
 
             // RESTRICTIONS: the administrator page only; rows are added by the server and saved with Apply.
             Group #RestrictionsSection { FlexWeight: 1; LayoutMode: TopScrolling; ScrollbarStyle: $C.@DefaultScrollbarStyle; Padding: (Right: 4); Visible: false; Group #RestrictionsList { LayoutMode: Top; } }
