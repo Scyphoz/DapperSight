@@ -36,8 +36,14 @@ public final class ClaimsIntegration {
     private static final String MANAGER_CLASS = "com.buuz135.simpleclaims.claim.ClaimManager";
     private static final String CHUNK_CLASS = "com.buuz135.simpleclaims.claim.chunk.ChunkInfo";
     private static final String PARTY_CLASS = "com.buuz135.simpleclaims.claim.party.PartyInfo";
-    /** The permission SimpleClaims checks for using a container, seen in its UseBlockEvent handling. */
-    private static final String CHEST_PERMISSION = "chest";
+    /**
+     * The permission SimpleClaims checks for using a chest: the exact key its own
+     * interaction handling uses and its party permission GUI writes. Both of
+     * SimpleClaims' ally rules (isPlayerAllied and isPartyAllied) are decided by
+     * an explicit override stored under this exact string, so a shortened name
+     * like "chest" never matches and allies always lose the check.
+     */
+    private static final String CHEST_PERMISSION = "simpleclaims.party.protection.interact.chest";
 
     /** SimpleClaims' methods, for the class loader they came from (a reloaded mod has a new one). */
     private record Api(ClassLoader loader,
