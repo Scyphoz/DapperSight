@@ -340,8 +340,8 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
      * Rebuilds the Display section's rows: the main switch, then one row per
      * piece of information. The Container Contents row is disabled while the
      * contents privacy lock is engaged (DECISIONS 032): the lock sits outside
-     * the setting, so the row cannot be flipped from the page, and its
-     * description names the claims mod causing it.
+     * the setting, so the row cannot be flipped from the page, its value reads
+     * DISABLED, and its description names the claims mod causing it.
      */
     private void renderSettings(UICommandBuilder ui, UIEventBuilder events) {
         ui.clear("#DisplayList");
@@ -365,6 +365,12 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
                 ui.append(row + " #BtnSlot", "Pages/DapperSightToggleButton.ui");
                 events.addEventBinding(CustomUIEventBindingType.Activating, row + " #BtnSlot[0]",
                         EventData.of("Action", "toggle").append("Value", setting.key), false);
+            } else if (contentsLocked) {
+                // The privacy lock's disabled row reads DISABLED, greyed (the
+                // owner's adjustment 2027-01-01): the lock sits outside the
+                // setting, so the setting's own state in the value box would
+                // mislead about what is disabling the row.
+                ui.set(row + " #ValueLabel.Text", "DISABLED");
             } else {
                 // Locked rows show the setting's current state, greyed (the owner's
                 // ruling 2); rows disabled only by the main switch say so instead.
@@ -466,11 +472,12 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
      * installed mod off warns that its container contents will hide for
      * everyone: the contents privacy lock, the page's version of the admin
      * command's warning. A mod that is not installed, or whose API could not be
-     * read, gets a disabled row: its saved state shown greyed in the value box,
+     * read, gets a disabled row: DISABLED shown greyed in the value box,
      * with no switch to flip and no button to press (the owner's refinement
      * 2027-01-01, superseding this entry's earlier keep-the-switch-usable
      * rule; staging a state before adding the mod stays possible through the
-     * command). The DapperMap integration deliberately has no row: turning it
+     * command). The value reading DISABLED rather than the saved state is the
+     * owner's adjustment later the same day. The DapperMap integration deliberately has no row: turning it
      * off would make two mods draw the same creature and player icons, so it is
      * not a server-wide choice.
      */
@@ -498,8 +505,11 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
                 events.addEventBinding(CustomUIEventBindingType.Activating, row + " #BtnSlot[0]",
                         EventData.of("Action", "integration").append("Value", id), false);
             } else {
-                // The disabled row's value box carries the saved state, greyed.
-                ui.set(row + " #ValueLabel.Text", on ? "ON" : "OFF");
+                // The disabled row's value box reads DISABLED, greyed (the
+                // owner's adjustment 2027-01-01, replacing the saved state the
+                // round-1 version showed there): the row cannot be used, and
+                // the description already says why.
+                ui.set(row + " #ValueLabel.Text", "DISABLED");
             }
         }
     }
