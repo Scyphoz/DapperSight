@@ -41,10 +41,13 @@ public final class BetterClaimIntegration {
     private static final String PARTY_MANAGER_CLASS = "com.durkz.party.PartyManager";
     private static final String PARTY_CLASS = "com.durkz.party.Party";
     private static final String PARTY_PERMISSION_CLASS = "com.durkz.party.PartyPermission";
+    private static final String DISPLAY_NAME_CACHE_CLASS = "com.durkz.player.DisplayNameCache";
 
     /**
      * BetterClaim's methods and one enum constant, for the class loader they
-     * came from (a reloaded mod has a new one).
+     * came from (a reloaded mod has a new one). The last two are the optional
+     * personal-claim name source: null when DisplayNameCache is absent, in which
+     * case a personal claim reads "Unknown party" instead of the owner's name.
      */
     private record Api(ClassLoader loader,
                        @Nullable Method getInstance,
@@ -55,7 +58,9 @@ public final class BetterClaimIntegration {
                        @Nullable Method partyManagerInstance,
                        @Nullable Method partyByPlayer,
                        @Nullable Method partyName,
-                       @Nullable Object chestPermission) {
+                       @Nullable Object chestPermission,
+                       @Nullable Method nameInstance,
+                       @Nullable Method nameOf) {
     }
 
     @Nullable
@@ -145,7 +150,19 @@ public final class BetterClaimIntegration {
             if (party != null && !party.getClass().getName().equals(PARTY_CLASS)) {
                 return null; // BetterClaim's party type has moved: degrade instead of guessing.
             }
-            Object rawName = party == null ? null : found.partyName().invoke(party);
+            // A party claim shows its party's name. A personal claim (the owner is in no
+            // party) shows the owner's own name, the same fallback BetterClaim's zone title
+            // uses, so it reads like a party claim instead of "Unknown party". The name cache
+            // is optional: without it, or for a null owner, the name stays null.
+            Object rawName;
+            if (party != null) {
+                rawName = found.partyName().invoke(party);
+            } else if (owner != null && found.nameInstance() != null && found.nameOf() != null) {
+                Object nameCache = found.nameInstance().invoke(null);
+                rawName = nameCache == null ? null : found.nameOf().invoke(nameCache, owner);
+            } else {
+                rawName = null;
+            }
             return cache(key, new ClaimsIntegration.ClaimInfo(
                     rawName instanceof String name && !name.isBlank() ? name : null, access));
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failed) {
@@ -214,6 +231,18 @@ public final class BetterClaimIntegration {
      * a changed version degrades instead of throwing.
      */
     private static Api load(ClassLoader loader) {
+        // The personal-claim name source is looked up on its own: BetterClaim shows the
+        // owner's name for a claim with no party, and if this cache is missing only that
+        // name is lost (the claim reads "Unknown party"), never the whole integration.
+        Method nameInstance = null;
+        Method nameOf = null;
+        try {
+            Class<?> nameCache = Class.forName(DISPLAY_NAME_CACHE_CLASS, true, loader);
+            nameInstance = nameCache.getMethod("getInstance");
+            nameOf = nameCache.getMethod("getDisplayName", UUID.class);
+        } catch (ReflectiveOperationException | LinkageError noNameCache) {
+            // Left null on purpose; the claim look-up falls back to "Unknown party".
+        }
         try {
             Class<?> registry = Class.forName(REGISTRY_CLASS, true, loader);
             Class<?> territoryAt = Class.forName(TERRITORY_AT_CLASS, true, loader);
@@ -233,14 +262,16 @@ public final class BetterClaimIntegration {
                     partyManager.getMethod("getInstance"),
                     partyManager.getMethod("getPartyByPlayer", UUID.class),
                     party.getMethod("getName"),
-                    chestPermission.get(null));
+                    chestPermission.get(null),
+                    nameInstance,
+                    nameOf);
             DapperSightUtil.logInfoOnce("betterclaim-found",
                     "DapperSight: using BetterClaim for claim information.");
             return found;
         } catch (ReflectiveOperationException | LinkageError olderVersion) {
             DapperSightUtil.logInfoOnce("betterclaim-older",
                     "DapperSight: this BetterClaim version can't share its claims, so no claim line is shown.");
-            return new Api(loader, null, null, null, null, null, null, null, null, null);
+            return new Api(loader, null, null, null, null, null, null, null, null, null, null, null);
         }
     }
 }

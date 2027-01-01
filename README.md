@@ -28,7 +28,7 @@ DapperSight adds a small panel to the Hytale HUD that names whatever is under yo
 DapperSight supports integration with the following mods:
 - DapperMap - DapperSight uses the creature and player icons DapperMap has already made instead of drawing its own.
 - SimpleClaims - When a block is inside a claim, the HUD shows a Claim line naming the claim's party, and the container contents stay hidden from players who have no access there.
-- BetterClaim - The same Claim line and access-aware container contents, from BetterClaim's claims.
+- BetterClaim - The same Claim line and access-aware container contents, from BetterClaim's claims. A personal claim (owned by a player who is in no party) names that player instead of a party.
 - LuckPerms - The DapperSight permission structure supports configuration by LuckPerms.
 
 All are optional. DapperSight is fully functional without them.
@@ -87,7 +87,7 @@ This setting is off by default, and only administrators have the permission by d
 
 ### Claims integration
 
-When a supported claims mod is installed and the integration is on, and **Container Contents** is on, a claimed block gains a **Claim** line naming the claim's party. Inside a claim, the contents grid is shown only to players who may use containers there, as decided by the claims mod itself; everyone else sees the Claim line without the contents, so they know the block is claimed rather than empty.
+When a supported claims mod is installed and the integration is on, and **Container Contents** is on, a claimed block gains a **Claim** line naming the claim's party (or, for a BetterClaim personal claim with no party, its owner). Inside a claim, the contents grid is shown only to players who may use containers there, as decided by the claims mod itself; everyone else sees the Claim line without the contents, so they know the block is claimed rather than empty.
 
 Outside claims, and with no claims mod installed, nothing changes. Administrators switch integrations server-wide with `/dappersight admin integration <id> <on|off>`; turning one off removes its Claim line and restores the normal contents behaviour for every player.
 
