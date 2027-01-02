@@ -1,6 +1,7 @@
 $C = "../Common.ui";
 
-// Settings page, shared by players and (as the server defaults) administrators.
+// Settings page, shared by players and (as the server defaults) administrators;
+// administrators also get an Integrations and a Restrictions tab, as in DapperMap.
 // Layout follows DapperMap's: navigation, the open section, and a preview beside it.
 // Empty "...Button" groups receive DapperSightButton.ui, which adds the hover effect.
 $C.@PageOverlay {
@@ -21,10 +22,10 @@ $C.@PageOverlay {
     Group { FlexWeight: 1; LayoutMode: Left; Padding: (Top: 16);
       Group { Anchor: (Width: 200); LayoutMode: Top; Padding: (Right: 12);
         Group { Anchor: (Height: 50); LayoutMode: Full;
-          Group #TabSettingsActive { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 11); }
-          Label #TabSettingsLabel { Anchor: (Left: 52, Top: 0, Width: 132, Height: 50); Text: "SETTINGS"; Style: (FontSize: 15, TextColor: #7f89a3, HorizontalAlignment: Start, VerticalAlignment: Center); }
-          AssetImage { Anchor: (Left: 24, Top: 15, Width: 20, Height: 20); AssetPath: "UI/Custom/Pages/DapperSightIconSettings.png"; }
-          Group #TabSettingsButton { Anchor: (Full: 0); LayoutMode: Full; }
+          Group #TabDisplayActive { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 11); }
+          Label #TabDisplayLabel { Anchor: (Left: 52, Top: 0, Width: 132, Height: 50); Text: "DISPLAY"; Style: (FontSize: 15, TextColor: #7f89a3, HorizontalAlignment: Start, VerticalAlignment: Center); }
+          AssetImage { Anchor: (Left: 24, Top: 15, Width: 20, Height: 20); AssetPath: "UI/Custom/Pages/DapperSightIconDisplay.png"; }
+          Group #TabDisplayButton { Anchor: (Full: 0); LayoutMode: Full; }
         }
         Group { Anchor: (Height: 4); }
         Group { Anchor: (Height: 50); LayoutMode: Full;
@@ -41,6 +42,24 @@ $C.@PageOverlay {
           Group #TabPositionButton { Anchor: (Full: 0); LayoutMode: Full; }
         }
         Group { Anchor: (Height: 4); }
+        // INTEGRATIONS: the administrator page only, like RESTRICTIONS below it;
+        // the server makes the frame visible in admin mode.
+        Group #TabIntegrationsFrame { Anchor: (Height: 50); LayoutMode: Full; Visible: false;
+          Group #TabIntegrationsActive { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 11); Visible: false; }
+          Label #TabIntegrationsLabel { Anchor: (Left: 52, Top: 0, Width: 132, Height: 50); Text: "INTEGRATIONS"; Style: (FontSize: 15, TextColor: #7f89a3, HorizontalAlignment: Start, VerticalAlignment: Center); }
+          AssetImage { Anchor: (Left: 24, Top: 15, Width: 20, Height: 20); AssetPath: "UI/Custom/Pages/DapperSightIconIntegrations.png"; }
+          Group #TabIntegrationsButton { Anchor: (Full: 0); LayoutMode: Full; }
+        }
+        Group { Anchor: (Height: 4); }
+        // RESTRICTIONS: the administrator page only; the server makes the frame
+        // visible in admin mode, as with DapperMap's Server Limits tab.
+        Group #TabRestrictionsFrame { Anchor: (Height: 50); LayoutMode: Full; Visible: false;
+          Group #TabRestrictionsActive { Anchor: (Full: 0); Background: PatchStyle(TexturePath: "DapperSightGlassActive.png", Border: 11); Visible: false; }
+          Label #TabRestrictionsLabel { Anchor: (Left: 52, Top: 0, Width: 132, Height: 50); Text: "RESTRICTIONS"; Style: (FontSize: 15, TextColor: #7f89a3, HorizontalAlignment: Start, VerticalAlignment: Center); }
+          AssetImage { Anchor: (Left: 24, Top: 15, Width: 20, Height: 20); AssetPath: "UI/Custom/Pages/DapperSightIconRestrictions.png"; }
+          Group #TabRestrictionsButton { Anchor: (Full: 0); LayoutMode: Full; }
+        }
+        Group { Anchor: (Height: 4); }
         Group { Anchor: (Height: 14); }
         Group { Anchor: (Height: 1); Background: #615a78(0.50); }
         Group { FlexWeight: 1; }
@@ -51,12 +70,18 @@ $C.@PageOverlay {
       Group { FlexWeight: 1; LayoutMode: Top;
         Group { FlexWeight: 1; LayoutMode: Left;
           Group { FlexWeight: 1; Background: PatchStyle(TexturePath: "DapperSightGlassPanel.png", Border: 12); LayoutMode: Top; Padding: (Horizontal: 16, Top: 12, Bottom: 12);
-            Label #SectionTitle { Anchor: (Height: 32); Text: "SETTINGS"; Style: (FontSize: 20, TextColor: #d7ccff, HorizontalAlignment: Start, VerticalAlignment: Center); }
+            Label #SectionTitle { Anchor: (Height: 32); Text: "DISPLAY"; Style: (FontSize: 20, TextColor: #d7ccff, HorizontalAlignment: Start, VerticalAlignment: Center); }
             Label #SectionDescription { Anchor: (Height: 24); Style: (FontSize: 11, Wrap: true, TextColor: #aaa7c6, HorizontalAlignment: Start, VerticalAlignment: Center); }
             Group { Anchor: (Height: 10); } Group { Anchor: (Height: 1); Background: #4f4a63(0.44); } Group { Anchor: (Height: 8); }
 
-            // SETTINGS: rows are added by the server, including the Interface Scale row.
-            Group #SettingsSection { FlexWeight: 1; LayoutMode: TopScrolling; ScrollbarStyle: $C.@DefaultScrollbarStyle; Padding: (Right: 4); Group #SettingsList { LayoutMode: Top; } }
+            // DISPLAY: rows are added by the server, including the Interface Scale row.
+            Group #DisplaySection { FlexWeight: 1; LayoutMode: TopScrolling; ScrollbarStyle: $C.@DefaultScrollbarStyle; Padding: (Right: 4); Group #DisplayList { LayoutMode: Top; } }
+
+            // INTEGRATIONS: the administrator page only; rows are added by the server and saved with Apply.
+            Group #IntegrationsSection { FlexWeight: 1; LayoutMode: TopScrolling; ScrollbarStyle: $C.@DefaultScrollbarStyle; Padding: (Right: 4); Visible: false; Group #IntegrationsList { LayoutMode: Top; } }
+
+            // RESTRICTIONS: the administrator page only; rows are added by the server and saved with Apply.
+            Group #RestrictionsSection { FlexWeight: 1; LayoutMode: TopScrolling; ScrollbarStyle: $C.@DefaultScrollbarStyle; Padding: (Right: 4); Visible: false; Group #RestrictionsList { LayoutMode: Top; } }
 
             // COLOURS
             Group #ColoursSection { FlexWeight: 1; LayoutMode: Top; Visible: false;

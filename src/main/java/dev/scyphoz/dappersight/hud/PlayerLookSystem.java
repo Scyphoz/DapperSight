@@ -51,8 +51,11 @@ public class PlayerLookSystem extends EntityTickingSystem<EntityStore> {
         CustomUIPage page = player.getPageManager().getCustomPage();
         if (page != null) {
             if (page instanceof DapperSightSettingsPage settingsPage && settingsPage.wantsTarget()) {
+                // The preview shows every detail whatever the player's settings, so it
+                // looks for dropped items too (F8).
                 settingsPage.showTarget(LookAtResolver.describe(
-                        LookAtResolver.find(viewer, store, commandBuffer), store, playerRef, HudSettings.SHOW_ALL));
+                        LookAtResolver.find(viewer, store, commandBuffer, HudSettings.SHOW_ALL),
+                        store, playerRef, HudSettings.SHOW_ALL));
             }
             return;
         }
@@ -66,7 +69,7 @@ public class PlayerLookSystem extends EntityTickingSystem<EntityStore> {
         HudSettings settings = DapperSight.settings().allowed(playerRef);
         LookAtInfo info = null;
         if (settings.isOn(HudSetting.ENABLED)) {
-            LookAtResolver.Target target = LookAtResolver.find(viewer, store, commandBuffer);
+            LookAtResolver.Target target = LookAtResolver.find(viewer, store, commandBuffer, settings);
             info = LookAtResolver.describe(target, store, playerRef, settings);
             if (info != null) {
                 LookAtHudService.rememberTarget(playerRef, target);

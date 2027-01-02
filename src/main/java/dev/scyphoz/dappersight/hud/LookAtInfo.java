@@ -53,6 +53,7 @@ public record LookAtInfo(String title, @Nullable String iconItemId, @Nullable En
             case TIER_COLOUR -> HudSetting.SHOW_TIER;
             case SOURCE_COLOUR -> HudSetting.SHOW_SOURCE;
             case CONTENTS_COLOUR -> HudSetting.SHOW_CONTENTS;
+            case COUNT_COLOUR -> HudSetting.SHOW_DROPPED;
             default -> throw new IllegalArgumentException("Not a line colour: " + colour);
         };
     }
@@ -74,6 +75,7 @@ public record LookAtInfo(String title, @Nullable String iconItemId, @Nullable En
             case SOURCE_COLOUR -> HudSetting.SOURCE_LABEL_COLOUR;
             case CONTENTS_COLOUR -> HudSetting.CONTENTS_LABEL_COLOUR;
             case HEALTH_COLOUR -> HudSetting.HEALTH_LABEL_COLOUR;
+            case COUNT_COLOUR -> HudSetting.COUNT_LABEL_COLOUR;
             default -> throw new IllegalArgumentException("Not a line colour: " + colour);
         };
     }

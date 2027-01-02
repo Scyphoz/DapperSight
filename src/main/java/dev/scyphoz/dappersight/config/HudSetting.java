@@ -28,10 +28,15 @@ public enum HudSetting {
     // Off by default: it reveals what is in other players' containers too.
     SHOW_CONTENTS(Kind.TOGGLE, "show-contents", 0, "display.contents", "Container Contents",
             "Show what is inside chests and other containers without opening them."),
+    // F8: items dropped on the ground are entity targets without a model, so
+    // they need their own switch, like every other piece of information.
+    SHOW_DROPPED(Kind.TOGGLE, "show-dropped", 1, "display.dropped", "Dropped Items",
+            "Show information about items dropped on the ground."),
 
     // Interface Scale, like DapperMap's: every HUD size, in percent, from a fixed
-    // list of stops (see SCALE_STOPS).
-    SCALE_PERCENT(Kind.PERCENT, "hud-scale", 100, "scale", "Interface Scale",
+    // list of stops (see SCALE_STOPS). The node shares the display prefix, as the
+    // scale row lives on the Display tab.
+    SCALE_PERCENT(Kind.PERCENT, "hud-scale", 100, "display.scale", "Interface Scale",
             "Make the whole HUD larger or smaller."),
 
     // Both axes are one choice to a player, so they share a node.
@@ -58,6 +63,11 @@ public enum HudSetting {
             "The container line and the item amounts below it."),
     CONTENTS_LABEL_COLOUR(Kind.COLOUR, "colour-contents-label", 0xF4F2FF, "colours.contents-label", "Container Contents Label",
             "The words at the start of the container contents line."),
+    // The count line on a dropped item (F8): how many are in the stack.
+    COUNT_COLOUR(Kind.COLOUR, "colour-count", 0xF4F2FF, "colours.count", "Count",
+            "The count line on dropped items."),
+    COUNT_LABEL_COLOUR(Kind.COLOUR, "colour-count-label", 0xF4F2FF, "colours.count-label", "Count Label",
+            "The words at the start of the count line."),
     BACKGROUND_COLOUR(Kind.COLOUR, "colour-background", 0x111426, "colours.background", "Background",
             "The translucent HUD background."),
     BORDER_COLOUR(Kind.COLOUR, "colour-border", 0x7B6CFF, "colours.border", "Border",

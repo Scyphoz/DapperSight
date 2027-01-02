@@ -23,6 +23,7 @@ import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 import dev.scyphoz.dappersight.DapperSight;
 import dev.scyphoz.dappersight.config.HudSetting;
 import dev.scyphoz.dappersight.config.HudSettings;
+import dev.scyphoz.dappersight.config.IntegrationConfig;
 import dev.scyphoz.dappersight.hud.DapperSightHud;
 import dev.scyphoz.dappersight.hud.LookAtHudService;
 import dev.scyphoz.dappersight.hud.LookAtInfo;
@@ -30,30 +31,47 @@ import dev.scyphoz.dappersight.hud.LookAtInfo.Line;
 import dev.scyphoz.dappersight.hud.LookAtInfo.Stack;
 import dev.scyphoz.dappersight.hud.LookAtResolver;
 import dev.scyphoz.dappersight.icons.EntityIcons;
+import dev.scyphoz.dappersight.integration.ClaimsIntegration;
 import dev.scyphoz.dappersight.permissions.DapperSightPermissions;
 import dev.scyphoz.dappersight.util.DapperSightUtil;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
- * The settings page: Settings (what the HUD shows), Colours and Position, with
- * a preview beside them. The same page edits either a player's own settings or,
- * in admin mode, the server defaults that players inherit.
+ * The settings page: Display (what the HUD shows), Colours and Position, with
+ * a preview beside them; administrators also get an Integrations and a
+ * Restrictions tab. The same page edits either a player's own settings or, in
+ * admin mode, the server defaults that players inherit.
  *
  * <p>Every change goes into a draft that only Apply saves; closing the page any
- * other way discards it. Controls a player lacks permission for are shown
- * disabled, and Apply checks again before saving.
+ * other way discards it — the admin page's restriction switches too. Controls a
+ * player lacks permission for are shown disabled, and Apply checks again before
+ * saving.
  */
 public final class DapperSightSettingsPage extends InteractiveCustomUIPage<DapperSightSettingsPage.PageEvent> {
 
     private enum Section {
-        SETTINGS("Settings", "Choose what the HUD shows about the thing you are looking at."),
+        // The id builds the UI element ids ("#Tab" + id + "Button", "#<id>Section")
+        // and the tab event value, so it matches the .ui's capitals.
+        DISPLAY("Display", "Choose what the HUD shows about the thing you are looking at."),
         COLOURS("Colours", "Give each part of the HUD its own colour."),
-        POSITION("Position", "Place the HUD on your screen and fine-tune where it sits.");
+        POSITION("Position", "Place the HUD on your screen and fine-tune where it sits."),
+        // The Integrations tab is the administrator page's (DapperMap's Integrations
+        // tab): one switch per claims mod DapperSight can read from, saved with Apply.
+        // The DapperMap integration has no row: turning it off would make two mods
+        // draw the same icons, so it is not the server's choice to make.
+        INTEGRATIONS("Integrations", "Switch DapperSight's reading of another mod on or off for the whole server."),
+        // The Restrictions tab is the administrator page's (DapperMap's Server Limits
+        // tab); its description carries the note the old Settings-tab section showed.
+        RESTRICTIONS("Restrictions", "Lock a setting off for every player, whatever their permissions. "
+                + "Saved choices are kept and resume when a restriction is lifted.");
 
         /** Name used in the UI file's element ids and in events. */
         final String id;
@@ -88,10 +106,24 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
     /** Admin mode only: opened from the player's own page, so closing goes back to it. */
     private final boolean returnToPlayerPage;
 
-    private Section section = Section.SETTINGS;
+    private Section section = Section.DISPLAY;
     private HudSetting selectedColour = HudSetting.TITLE_COLOUR;
     /** Unsaved working copy of the settings. */
     private HudSettings draft;
+    /**
+     * Admin mode only: unsaved restriction switches, one per toggle setting, saved
+     * with Apply and dropped on Cancel — DapperMap's server-limits draft applied to
+     * the seven restrictions. Null on a player's page, which has no Restrictions tab.
+     */
+    @Nullable
+    private Map<HudSetting, Boolean> draftRestrictions;
+    /**
+     * Admin mode only: unsaved integration switches, one per supported id in a
+     * stable order, saved with Apply and dropped on Cancel, like the restrictions.
+     * Null on a player's page, which has no Integrations tab.
+     */
+    @Nullable
+    private Map<String, Boolean> draftIntegrations;
 
     /**
      * Shortest time between preview updates caused by the target changing. The server ignores
@@ -113,6 +145,30 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
         this.adminMode = adminMode;
         this.returnToPlayerPage = returnToPlayerPage;
         this.draft = saved();
+        this.draftRestrictions = adminMode ? restrictionDraft() : null;
+        this.draftIntegrations = adminMode ? integrationDraft() : null;
+    }
+
+    /** The current restrictions as a mutable draft: one entry per toggle setting. */
+    private static Map<HudSetting, Boolean> restrictionDraft() {
+        Map<HudSetting, Boolean> draft = new EnumMap<>(HudSetting.class);
+        for (HudSetting setting : HudSetting.TOGGLES) {
+            draft.put(setting, DapperSight.settings().restricted(setting));
+        }
+        return draft;
+    }
+
+    /**
+     * The current integrations as a mutable draft: one entry per supported id,
+     * sorted like the admin command lists them, so the rows keep a stable order
+     * (SUPPORTED is a set, whose iteration order is unspecified).
+     */
+    private static Map<String, Boolean> integrationDraft() {
+        Map<String, Boolean> draft = new LinkedHashMap<>();
+        for (String id : IntegrationConfig.SUPPORTED.stream().sorted().toList()) {
+            draft.put(id, IntegrationConfig.isEnabled(id));
+        }
+        return draft;
     }
 
     /** The page for a player's own settings. */
@@ -150,6 +206,18 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
         return adminMode || DapperSightPermissions.mayChange(playerRef, setting);
     }
 
+    /**
+     * Whether this page may change a setting: the permission for it, and — on a
+     * player's own page — the server has not restricted it. A restriction forces
+     * the setting off for everyone while their saved choice survives, so the
+     * page must neither edit it nor copy its forced-off draft value over the
+     * saved one on Apply/Reset. Server defaults are never restricted, so admin
+     * mode is unaffected.
+     */
+    private boolean canEdit(HudSetting setting) {
+        return mayChange(setting) && (adminMode || !DapperSight.settings().restricted(setting));
+    }
+
     private boolean mayReset() {
         return adminMode || playerRef.hasPermission(DapperSightPermissions.RESET);
     }
@@ -171,6 +239,10 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
             ui.set("#Tagline.Text", "Server defaults: what every player starts with until they change it themselves.");
             ui.set("#ResetLabel.Text", "RESET TO MOD DEFAULTS");
             ui.set("#ApplyLabel.Style.TextColor", "#57db8b");
+            // The Integrations and Restrictions tabs exist only on the admin page,
+            // as in DapperMap.
+            ui.set("#TabIntegrationsFrame.Visible", true);
+            ui.set("#TabRestrictionsFrame.Visible", true);
         }
 
         for (Section each : Section.values()) {
@@ -179,6 +251,10 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
         buildColours(ui, events);
         buildPosition(ui, events);
         renderSettings(ui, events);
+        if (adminMode) {
+            renderIntegrations(ui, events);
+            renderRestrictions(ui, events);
+        }
         renderSection(ui);
         renderPreview(ui);
 
@@ -260,34 +336,202 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
         renderPlaces(ui);
     }
 
-    /** Rebuilds the Settings section's rows: the main switch, then one row per piece of information. */
+    /**
+     * Rebuilds the Display section's rows: the main switch, then one row per
+     * piece of information. The Container Contents row is disabled while the
+     * contents privacy lock is engaged (DECISIONS 032): the lock sits outside
+     * the setting, so the row cannot be flipped from the page, its value reads
+     * DISABLED, and its description names the claims mod causing it.
+     */
     private void renderSettings(UICommandBuilder ui, UIEventBuilder events) {
-        ui.clear("#SettingsList");
+        ui.clear("#DisplayList");
         int index = 0;
         for (HudSetting setting : HudSetting.TOGGLES) {
-            String row = "#SettingsList[" + index++ + "]";
-            boolean editable = mayChange(setting)
+            String row = "#DisplayList[" + index++ + "]";
+            // The contents privacy lock (DECISIONS 032) hides container contents
+            // for everyone while an installed claims mod's integration is off or
+            // unreadable, so that setting's row is disabled rather than
+            // operational, with a description naming the mod (the owner's
+            // refinement 2027-01-01). contentsLockedOff() follows the same
+            // thread rules as the admin command's use of it.
+            boolean contentsLocked = setting == HudSetting.SHOW_CONTENTS && ClaimsIntegration.contentsLockedOff();
+            boolean editable = !contentsLocked && canEdit(setting)
                     && (setting == HudSetting.ENABLED || draft.isOn(HudSetting.ENABLED));
-            ui.append("#SettingsList", editable ? "Pages/DapperSightToggleRow.ui" : "Pages/DapperSightDisabledRow.ui");
+            ui.append("#DisplayList", editable ? "Pages/DapperSightToggleRow.ui" : "Pages/DapperSightDisabledRow.ui");
             ui.set(row + " #RowLabel.Text", setting.label);
-            ui.set(row + " #RowDescription.Text", setting.description);
+            ui.set(row + " #RowDescription.Text", contentsLocked ? contentsLockDescription() : setting.description);
             if (editable) {
                 renderToggle(ui, row, setting);
                 ui.append(row + " #BtnSlot", "Pages/DapperSightToggleButton.ui");
                 events.addEventBinding(CustomUIEventBindingType.Activating, row + " #BtnSlot[0]",
                         EventData.of("Action", "toggle").append("Value", setting.key), false);
+            } else if (contentsLocked) {
+                // The privacy lock's disabled row reads DISABLED, greyed (the
+                // owner's adjustment 2027-01-01): the lock sits outside the
+                // setting, so the setting's own state in the value box would
+                // mislead about what is disabling the row.
+                ui.set(row + " #ValueLabel.Text", "DISABLED");
             } else {
-                ui.set(row + " #ValueLabel.Text", mayChange(setting) ? "HUD is off" : "Locked by server");
+                // Locked rows show the setting's current state, greyed (the owner's
+                // ruling 2); rows disabled only by the main switch say so instead.
+                ui.set(row + " #ValueLabel.Text", canEdit(setting) ? "HUD is off" : lockedLabel(setting));
             }
             if (setting == HudSetting.ENABLED) {
                 // The Interface Scale row follows the main switch, before the
                 // INFORMATION heading. Like DapperMap's loop, every appended row
                 // takes the next index, so both increment here.
                 renderScale(ui, events, index++);
-                ui.append("#SettingsList", "Pages/DapperSightSectionRow.ui");
-                ui.set("#SettingsList[" + index++ + "] #SectionLabel.Text", "INFORMATION");
+                ui.append("#DisplayList", "Pages/DapperSightSectionRow.ui");
+                ui.set("#DisplayList[" + index++ + "] #SectionLabel.Text", "INFORMATION");
             }
         }
+    }
+
+    /**
+     * The Container Contents row's description while the contents privacy lock
+     * is engaged (DECISIONS 032): which claims mod causes it, so the disabled
+     * row explains itself instead of looking broken (the owner's refinement
+     * 2027-01-01). A mod switched off by an administrator reads "disabled"; one
+     * whose API could not be read reads "unavailable", since the lock covers
+     * both. With two mods locking at once their names are joined, rare though
+     * that is.
+     */
+    private static String contentsLockDescription() {
+        List<String> disabled = new ArrayList<>();
+        List<String> unreadable = new ArrayList<>();
+        for (String id : IntegrationConfig.SUPPORTED.stream().sorted().toList()) {
+            if (!ClaimsIntegration.installed(id)) {
+                continue; // A mod that is not installed cannot engage the lock.
+            }
+            if (!IntegrationConfig.isEnabled(id)) {
+                disabled.add(IntegrationConfig.displayName(id));
+            } else if (!ClaimsIntegration.apiReadable(id)) {
+                unreadable.add(IntegrationConfig.displayName(id));
+            }
+        }
+        if (!disabled.isEmpty()) {
+            return "Container Contents is disabled due to claim mod " + String.join(" and ", disabled)
+                    + " integration being disabled.";
+        }
+        if (!unreadable.isEmpty()) {
+            return "Container Contents is disabled due to claim mod " + String.join(" and ", unreadable)
+                    + " integration being unavailable (its API could not be read).";
+        }
+        return HudSetting.SHOW_CONTENTS.description; // Lock engaged but unexplained: keep the normal text.
+    }
+
+    /**
+     * What a locked row shows: the setting's current state, greyed — the owner's
+     * ruling 2, replacing "Locked by server". The main switch keeps the page's
+     * "HUD is on/off" wording; other switches read ON/OFF; a percentage reads
+     * its value, e.g. "100%".
+     */
+    private String lockedLabel(HudSetting setting) {
+        if (setting == HudSetting.ENABLED) {
+            return draft.isOn(HudSetting.ENABLED) ? "HUD is on" : "HUD is off";
+        }
+        return switch (setting.kind) {
+            case TOGGLE -> draft.isOn(setting) ? "ON" : "OFF";
+            case PERCENT -> draft.get(setting) + "%";
+            case COLOUR -> ""; // Colours have no locked rows: the tab closes when none is editable.
+        };
+    }
+
+    /**
+     * The admin page's Restrictions tab: a switch per toggle setting that locks it
+     * off for every player at once, independent of permissions (DapperMap's Cave
+     * Map restriction, generalised to all seven switches). The switches are drafted
+     * like the rest of the page — saved with Apply, dropped on Cancel — and leave
+     * the server defaults alone, which the Display tab edits. The whole admin
+     * subtree sits behind the one {@code dappersight.admin} node, as in DapperMap,
+     * so every administrator who opens this page may flip every restriction.
+     */
+    private void renderRestrictions(UICommandBuilder ui, UIEventBuilder events) {
+        ui.clear("#RestrictionsList");
+        int index = 0;
+        for (HudSetting setting : HudSetting.TOGGLES) {
+            String row = "#RestrictionsList[" + index++ + "]";
+            boolean restricted = draftRestrictions.get(setting);
+            ui.append("#RestrictionsList", "Pages/DapperSightToggleRow.ui");
+            ui.set(row + " #RowLabel.Text", setting.label);
+            ui.set(row + " #RowDescription.Text", setting.description);
+            // The switch on means the restriction is on: locked off for everyone.
+            ui.set(row + " #ToggleOn.Visible", restricted);
+            ui.set(row + " #ToggleOff.Visible", !restricted);
+            ui.set(row + " #StateLabel.Text", restricted ? "RESTRICTED" : "AVAILABLE");
+            ui.append(row + " #BtnSlot", "Pages/DapperSightToggleButton.ui");
+            events.addEventBinding(CustomUIEventBindingType.Activating, row + " #BtnSlot[0]",
+                    EventData.of("Action", "restrict").append("Value", setting.key), false);
+        }
+    }
+
+    /**
+     * The admin page's Integrations tab: one switch per claims mod DapperSight
+     * can read from, drafted like the restrictions — saved with Apply, dropped
+     * on Cancel. Each row says whether the mod is installed, and switching an
+     * installed mod off warns that its container contents will hide for
+     * everyone: the contents privacy lock, the page's version of the admin
+     * command's warning. A mod that is not installed, or whose API could not be
+     * read, gets a disabled row: DISABLED shown greyed in the value box,
+     * with no switch to flip and no button to press (the owner's refinement
+     * 2027-01-01, superseding this entry's earlier keep-the-switch-usable
+     * rule; staging a state before adding the mod stays possible through the
+     * command). The value reading DISABLED rather than the saved state is the
+     * owner's adjustment later the same day. The DapperMap integration deliberately has no row: turning it
+     * off would make two mods draw the same creature and player icons, so it is
+     * not a server-wide choice.
+     */
+    private void renderIntegrations(UICommandBuilder ui, UIEventBuilder events) {
+        if (draftIntegrations == null) return;
+        ui.clear("#IntegrationsList");
+        int index = 0;
+        for (Map.Entry<String, Boolean> entry : draftIntegrations.entrySet()) {
+            String id = entry.getKey();
+            boolean on = entry.getValue();
+            String row = "#IntegrationsList[" + index++ + "]";
+            // A mod DapperSight cannot read — not installed, or installed with
+            // its API moved — gets the disabled row: no switch, no button and
+            // no event, only its saved state greyed in the value box, with the
+            // description explaining why (the owner's refinement 2027-01-01).
+            boolean readable = ClaimsIntegration.apiReadable(id);
+            ui.append("#IntegrationsList", readable ? "Pages/DapperSightToggleRow.ui" : "Pages/DapperSightDisabledRow.ui");
+            ui.set(row + " #RowLabel.Text", IntegrationConfig.displayName(id));
+            ui.set(row + " #RowDescription.Text", integrationDescription(id, on));
+            if (readable) {
+                ui.set(row + " #ToggleOn.Visible", on);
+                ui.set(row + " #ToggleOff.Visible", !on);
+                ui.set(row + " #StateLabel.Text", on ? "ON" : "OFF");
+                ui.append(row + " #BtnSlot", "Pages/DapperSightToggleButton.ui");
+                events.addEventBinding(CustomUIEventBindingType.Activating, row + " #BtnSlot[0]",
+                        EventData.of("Action", "integration").append("Value", id), false);
+            } else {
+                // The disabled row's value box reads DISABLED, greyed (the
+                // owner's adjustment 2027-01-01, replacing the saved state the
+                // round-1 version showed there): the row cannot be used, and
+                // the description already says why.
+                ui.set(row + " #ValueLabel.Text", "DISABLED");
+            }
+        }
+    }
+
+    /**
+     * A row's description: whether the mod is installed and readable, and —
+     * when an installed mod is switched off in the draft — the contents
+     * privacy lock it engages, so the consequence is seen before Apply.
+     */
+    private static String integrationDescription(String id, boolean on) {
+        if (!ClaimsIntegration.installed(id)) {
+            // The row is disabled for a missing mod (the owner's refinement
+            // 2027-01-01): its saved state takes effect if the mod is added
+            // later, and the command can stage that state in the meantime.
+            return "Not installed. Its saved state takes effect if the mod is added later.";
+        }
+        if (!ClaimsIntegration.apiReadable(id)) {
+            return "Installed, but DapperSight cannot read its API (version mismatch), so no claim data is read.";
+        }
+        return on
+                ? "Installed. DapperSight reads its claim data to honour container gating."
+                : "Installed. With it off, container contents hide for every player until it is switched back on.";
     }
 
     /**
@@ -298,9 +542,9 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
      */
     private void renderScale(UICommandBuilder ui, UIEventBuilder events, int index) {
         HudSetting setting = HudSetting.SCALE_PERCENT;
-        String row = "#SettingsList[" + index + "]";
-        boolean editable = mayChange(setting) && draft.isOn(HudSetting.ENABLED);
-        ui.append("#SettingsList", editable
+        String row = "#DisplayList[" + index + "]";
+        boolean editable = canEdit(setting) && draft.isOn(HudSetting.ENABLED);
+        ui.append("#DisplayList", editable
                 ? "Pages/DapperSightDropdownRow.ui"
                 : "Pages/DapperSightDisabledDropdownRow.ui");
         ui.set(row + " #RowLabel.Text", setting.label);
@@ -312,7 +556,8 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
             events.addEventBinding(CustomUIEventBindingType.ValueChanged, dropdown,
                     EventData.of("Action", "scale").append("@Value", dropdown + ".Value"), false);
         } else {
-            ui.set(row + " #ValueLabel.Text", mayChange(setting) ? "HUD is off" : "Locked by server");
+            // Locked rows show the setting's current state, greyed (ruling 2): "100%" and the like.
+            ui.set(row + " #ValueLabel.Text", canEdit(setting) ? "HUD is off" : lockedLabel(setting));
         }
     }
 
@@ -321,7 +566,7 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
         int index = HudSetting.TOGGLES.indexOf(setting);
         // After the main switch sit the Interface Scale row and the INFORMATION
         // heading, so every later switch is two places further along.
-        return "#SettingsList[" + (index == 0 ? 0 : index + 2) + "]";
+        return "#DisplayList[" + (index == 0 ? 0 : index + 2) + "]";
     }
 
     private void renderToggle(UICommandBuilder ui, String row, HudSetting setting) {
@@ -333,15 +578,20 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
 
     private boolean canOpen(Section target) {
         return switch (target) {
-            case SETTINGS -> true;
+            case DISPLAY -> true;
             case COLOURS -> !editableColours().isEmpty();
             case POSITION -> mayChange(HudSetting.POSITION_X);
+            case INTEGRATIONS -> adminMode; // The Integrations tab exists only on the admin page.
+            case RESTRICTIONS -> adminMode; // The Restrictions tab exists only on the admin page.
         };
     }
 
     /** Shows the open section, or a notice in its place while the HUD is switched off. */
     private void renderSection(UICommandBuilder ui) {
-        boolean usable = section == Section.SETTINGS || draft.isOn(HudSetting.ENABLED);
+        // Integrations and restrictions are independent of the server-defaults
+        // draft, so their tabs are usable even while the draft HUD is off.
+        boolean usable = section == Section.DISPLAY || section == Section.INTEGRATIONS
+                || section == Section.RESTRICTIONS || draft.isOn(HudSetting.ENABLED);
         for (Section each : Section.values()) {
             boolean active = each == section;
             ui.set("#Tab" + each.id + "Active.Visible", active);
@@ -519,7 +769,7 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
      */
     private LookAtInfo currentTarget(Ref<EntityStore> ref, Store<EntityStore> store) {
         LookAtInfo info = LookAtResolver.describe(
-                LookAtResolver.find(ref, store, store), store, playerRef, HudSettings.SHOW_ALL);
+                LookAtResolver.find(ref, store, store, HudSettings.SHOW_ALL), store, playerRef, HudSettings.SHOW_ALL);
         LookAtResolver.Target last = info == null ? LookAtHudService.lastTarget(playerRef) : null;
         if (last != null && LookAtResolver.isShownTo(ref, last, store)) {
             info = LookAtResolver.describe(last, store, playerRef, HudSettings.SHOW_ALL);
@@ -609,6 +859,8 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
             }
             case "tab" -> openSection(ui, event.value);
             case "toggle" -> toggle(ui, events, HudSetting.find(event.value));
+            case "restrict" -> restrict(ui, events, HudSetting.find(event.value));
+            case "integration" -> integration(ui, events, event.value);
             case "colour_target" -> selectColour(ui, HudSetting.find(event.value));
             case "colour" -> pickColour(ui, event.colour);
             case "colour_reset" -> {
@@ -636,7 +888,7 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
 
     /** Changes one value in the draft. Returns false when it isn't permitted or is already that value. */
     private boolean change(HudSetting setting, int value) {
-        if (!mayChange(setting)) return false;
+        if (!canEdit(setting)) return false; // Restricted settings keep their saved value (see canEdit).
         HudSettings changed = draft.with(setting, value);
         if (changed.equals(draft)) return false;
         draft = changed;
@@ -646,7 +898,7 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
     private void openSection(UICommandBuilder ui, String id) {
         for (Section each : Section.values()) {
             if (!each.id.equals(id) || each == section || !canOpen(each)) continue;
-            // Position has its own preview; the other two share one.
+            // Position has its own preview; the other sections share one.
             boolean otherPreview = each == Section.POSITION || section == Section.POSITION;
             section = each;
             renderSection(ui);
@@ -667,6 +919,39 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
             renderToggle(ui, toggleRow(setting), setting);
         }
         renderPreview(ui);
+    }
+
+    /**
+     * Flips one restriction in the page draft, saved with Apply and dropped on
+     * Cancel, like DapperMap's server limits: restrictions are server-wide state,
+     * not a server default, and the Display tab's rows are left as they are. The
+     * whole list is rebuilt so the flipped row shows its new state and every row
+     * is re-bound.
+     */
+    private void restrict(UICommandBuilder ui, UIEventBuilder events, @Nullable HudSetting setting) {
+        // No separate permission check: the admin subtree is gated by the one
+        // dappersight.admin node, and handleDataEvent already refuses events from
+        // a player who is not an administrator while this admin-mode page is open.
+        if (!adminMode || draftRestrictions == null || setting == null || setting.kind != HudSetting.Kind.TOGGLE) {
+            return;
+        }
+        draftRestrictions.put(setting, !draftRestrictions.get(setting));
+        renderRestrictions(ui, events);
+    }
+
+    /**
+     * Flips one integration in the page draft, saved with Apply and dropped on
+     * Cancel, like the restrictions: integrations are server-wide state, not a
+     * server default. The whole list is rebuilt so the flipped row shows its
+     * new state, its description changes with the privacy-lock warning, and
+     * every row is re-bound.
+     */
+    private void integration(UICommandBuilder ui, UIEventBuilder events, @Nullable String id) {
+        if (!adminMode || draftIntegrations == null || id == null || !draftIntegrations.containsKey(id)) {
+            return;
+        }
+        draftIntegrations.put(id, !draftIntegrations.get(id));
+        renderIntegrations(ui, events);
     }
 
     private void selectColour(UICommandBuilder ui, @Nullable HudSetting colour) {
@@ -711,7 +996,7 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
         }
         if (!change(HudSetting.SCALE_PERCENT, stop)) return;
         // The row always sits right after the main switch, so its selector is fixed.
-        ui.set("#SettingsList[1] #ValueDropdown.Value", Integer.toString(stop)); // It already shows it.
+        ui.set("#DisplayList[1] #ValueDropdown.Value", Integer.toString(stop)); // It already shows it.
         renderPreview(ui);
     }
 
@@ -738,15 +1023,49 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
             if (event.y != null) change(HudSetting.POSITION_Y, event.y);
             if (event.colour != null) change(selectedColour, DapperSightUtil.rgb(event.colour));
         }
-        // Starts from everything the player chose, so choices they may not change now stay saved.
+        // Starts from everything the player chose, so choices they may not change now
+        // stay saved. Restricted settings are skipped for the same reason: the draft
+        // holds their forced-off value, and copying it would destroy the saved choice.
         HudSettings result = adminMode ? saved() : DapperSight.settings().get(playerRef.getUuid());
         for (HudSetting setting : HudSetting.values()) {
-            if (mayChange(setting)) result = result.with(setting, draft.get(setting));
+            if (canEdit(setting)) result = result.with(setting, draft.get(setting));
         }
         if (adminMode) {
             DapperSight.settings().saveServerDefaults(result);
+            saveRestrictions();
+            saveIntegrations();
         } else {
             DapperSight.settings().save(playerRef.getUuid(), result);
+        }
+    }
+
+    /**
+     * Saves the restriction draft, one store update per switch that actually
+     * changed, so untouched restrictions cause no file write — DapperMap's
+     * saveLimitsIfChanged, for the seven locks.
+     */
+    private void saveRestrictions() {
+        if (draftRestrictions == null) return;
+        for (HudSetting setting : HudSetting.TOGGLES) {
+            boolean wanted = draftRestrictions.get(setting);
+            if (wanted != DapperSight.settings().restricted(setting)) {
+                DapperSight.settings().setRestricted(setting, wanted);
+            }
+        }
+    }
+
+    /**
+     * Saves the integration draft, one write per switch that actually changed,
+     * so untouched integrations cause no file write — as with the restrictions.
+     * setEnabled clears the claims cache, so the next look-up obeys the change;
+     * Reset does not touch integrations, like the restrictions.
+     */
+    private void saveIntegrations() {
+        if (draftIntegrations == null) return;
+        for (Map.Entry<String, Boolean> entry : draftIntegrations.entrySet()) {
+            if (entry.getValue() != IntegrationConfig.isEnabled(entry.getKey())) {
+                IntegrationConfig.setEnabled(entry.getKey(), entry.getValue());
+            }
         }
     }
 

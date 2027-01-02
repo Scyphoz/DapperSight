@@ -26,6 +26,7 @@ import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
 import com.hypixel.hytale.server.core.modules.entity.component.DisplayNameComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.server.core.modules.entity.item.ItemComponent;
 import com.hypixel.hytale.server.core.modules.entity.tracker.EntityTrackerSystems.EntityViewer;
 import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
 import com.hypixel.hytale.server.core.modules.entitystats.EntityStatValue;
@@ -41,6 +42,7 @@ import dev.scyphoz.dappersight.config.HudSettings;
 import dev.scyphoz.dappersight.hud.LookAtInfo.Line;
 import dev.scyphoz.dappersight.hud.LookAtInfo.Stack;
 import dev.scyphoz.dappersight.icons.EntityIcons;
+import dev.scyphoz.dappersight.integration.ClaimsIntegration;
 import dev.scyphoz.dappersight.util.DapperSightUtil;
 import org.joml.Vector2d;
 import org.joml.Vector3d;
@@ -58,7 +60,9 @@ import java.util.Map;
  *
  * Entity targets take priority: if the interaction ray hits a modelled entity
  * (not the player itself, and not behind a block), entity info is used; otherwise the resolver
- * falls back to a ray-cast against the world blocks.
+ * falls back to a ray-cast against the world blocks. Dropped items count as
+ * entity targets too, behind the Dropped Items switch (F8): they carry an
+ * ItemComponent instead of a ModelComponent.
  */
 public final class LookAtResolver {
 
@@ -78,7 +82,7 @@ public final class LookAtResolver {
     /** What is under a player's crosshair, or null for nothing in reach. */
     @Nullable
     public static Target find(Ref<EntityStore> viewerRef, Store<EntityStore> store,
-                              ComponentAccessor<EntityStore> accessor) {
+                              ComponentAccessor<EntityStore> accessor, HudSettings settings) {
         if (viewerRef == null || !viewerRef.isValid()) {
             return null;
         }
@@ -88,7 +92,12 @@ public final class LookAtResolver {
         Ref<EntityStore> entity = TargetUtil.getTargetVisibleEntity(viewerRef, accessor);
         if (entity != null && entity.isValid() && !entity.equals(viewerRef)) {
             ModelComponent model = store.getComponent(entity, ModelComponent.getComponentType());
-            if (model != null && !isBehindBlock(viewerRef, entity, store, accessor)) {
+            // F8: dropped items have no ModelComponent — the client draws the item
+            // itself — but they carry ItemComponent with the stack they hold, so
+            // they are recognisable too, behind the Dropped Items switch.
+            boolean dropped = settings.isOn(HudSetting.SHOW_DROPPED)
+                    && store.getComponent(entity, ItemComponent.getComponentType()) != null;
+            if ((model != null || dropped) && !isBehindBlock(viewerRef, entity, store, accessor)) {
                 return new Target(store, entity, null);
             }
         }
@@ -119,7 +128,13 @@ public final class LookAtResolver {
             return null;
         }
         if (target.entity() != null) {
-            return target.entity().isValid() ? buildEntityInfo(store, target.entity(), playerRef, settings) : null;
+            if (!target.entity().isValid()) {
+                return null;
+            }
+            // F8: an entity holding an ItemComponent is a dropped item, not a creature.
+            return store.getComponent(target.entity(), ItemComponent.getComponentType()) != null
+                    ? buildDroppedItemInfo(store, target.entity(), playerRef, settings)
+                    : buildEntityInfo(store, target.entity(), playerRef, settings);
         }
         return buildBlockInfo(store, target.block(), playerRef, settings);
     }
@@ -233,6 +248,70 @@ public final class LookAtResolver {
         return new LookAtInfo(title, null, face, lines, List.of());
     }
 
+    /**
+     * Information about a dropped item (F8): the item's name and picture, how
+     * many are in the stack, and where the drop lies. The picture is the item's
+     * own, drawn by the HUD from its id, as for a block item — there is no
+     * creature face to draw. The Dropped Items switch already decided the target
+     * is shown (see {@link #find}), so the count line needs no further check.
+     * The Source and Claim lines follow the block rules exactly (owner,
+     * 2027-01-02): Source behind the Block Source switch, Claim behind Show
+     * Contents, in the block line order.
+     */
+    @Nullable
+    private static LookAtInfo buildDroppedItemInfo(Store<EntityStore> store, Ref<EntityStore> entity,
+                                                   PlayerRef playerRef, HudSettings settings) {
+        ItemComponent itemComponent = store.getComponent(entity, ItemComponent.getComponentType());
+        ItemStack stack = itemComponent == null ? null : itemComponent.getItemStack();
+        if (ItemStack.isEmpty(stack)) {
+            return null; // Picked up or merged away between the look-up and this tick.
+        }
+        Item item = Item.getAssetMap().getAsset(stack.getItemId());
+        if (item == null) {
+            return null; // An item the server's assets do not know about.
+        }
+
+        // The drop's whole-block cell: the Position line and the claim look-up
+        // both want it. Floored, so the drop reads as the block it lies in, and
+        // %d takes the int fields directly, as the block Position line does.
+        TransformComponent transform = store.getComponent(entity, TransformComponent.getComponentType());
+        Vector3i cell = null;
+        if (transform != null) {
+            Vector3d position = transform.getPosition();
+            cell = new Vector3i((int) Math.floor(position.x()), (int) Math.floor(position.y()),
+                    (int) Math.floor(position.z()));
+        }
+
+        List<Line> lines = new ArrayList<>();
+        if (cell != null && settings.isOn(HudSetting.SHOW_POSITION)) {
+            lines.add(new Line(HudSetting.POSITION_COLOUR, "Position: ",
+                    "%d, %d, %d".formatted(cell.x, cell.y, cell.z)));
+        }
+        // Source, as for a block: the block the item places when it places one,
+        // else the item's own asset pack. Null when unknown, and then no line.
+        if (settings.isOn(HudSetting.SHOW_SOURCE)) {
+            String blockId = item.getBlockId();
+            BlockType block = blockId == null ? null : BlockType.getAssetMap().getAsset(blockId);
+            String source = sourceOf(block, item);
+            if (source != null) {
+                lines.add(new Line(HudSetting.SOURCE_COLOUR, "Source: ", source));
+            }
+        }
+        // The claim at the drop, as for a block: the Claim line shares the Show
+        // Contents setting, so both appear or vanish together. The contents
+        // privacy lock only ever gates contents, never this line.
+        ClaimsIntegration.ClaimInfo claim = cell != null && settings.isOn(HudSetting.SHOW_CONTENTS)
+                ? ClaimsIntegration.claimAt(playerRef, store.getExternalData().getWorld().getName(), cell)
+                : null;
+        if (claim != null) {
+            lines.add(new Line(HudSetting.CONTENTS_COLOUR, "Claim: ", claim.display()));
+        }
+        lines.add(new Line(HudSetting.COUNT_COLOUR, "Count: ", Integer.toString(stack.getQuantity())));
+
+        String icon = settings.isOn(HudSetting.SHOW_ICON) ? item.getId() : null;
+        return new LookAtInfo(itemName(item, playerRef), icon, null, lines, List.of());
+    }
+
     @Nullable
     private static LookAtInfo buildBlockInfo(Store<EntityStore> store, Vector3i target, PlayerRef playerRef,
                                              HudSettings settings) {
@@ -270,9 +349,27 @@ public final class LookAtResolver {
                 lines.add(new Line(HudSetting.SOURCE_COLOUR, "Source: ", source));
             }
         }
+        // Claim information, when a claims integration is on. The claim line and the
+        // contents share the Show Contents setting, so both appear or vanish together.
+        ClaimsIntegration.ClaimInfo claim = settings.isOn(HudSetting.SHOW_CONTENTS)
+                ? ClaimsIntegration.claimAt(playerRef, store.getExternalData().getWorld().getName(), base)
+                : null;
+        if (claim != null) {
+            lines.add(new Line(HudSetting.CONTENTS_COLOUR, "Claim: ", claim.display()));
+        }
         if (settings.isOn(HudSetting.SHOW_CONTENTS)) {
             ItemContainerBlock container = blockComponent(chunkStore, base, ItemContainerBlock.getComponentType());
-            if (container != null) {
+            if (container != null
+                    // The contents privacy lock: when an installed claims mod's gating
+                    // cannot be honoured (its integration is off, or its API could not
+                    // be read), contents stay hidden for everyone. This sits outside
+                    // the Show Contents setting and the server restrictions, so
+                    // neither can override it.
+                    && !ClaimsIntegration.contentsLockedOff()
+                    // In a claim the viewer has no container access in, the contents stay
+                    // hidden: showing them would reveal what the claim protects. Outside
+                    // claims, nothing changes. The claim line above still shows either way.
+                    && (claim == null || claim.containerAccess())) {
                 addContents(lines, contents, container.getItemContainer(), container.getDroplist() != null);
             }
         }
@@ -283,9 +380,11 @@ public final class LookAtResolver {
 
     /** The block's name in the player's language, or its id when it has none. */
     private static String blockName(BlockType block, @Nullable Item item, PlayerRef playerRef) {
-        if (item == null) {
-            return block.getId();
-        }
+        return item == null ? block.getId() : itemName(item, playerRef);
+    }
+
+    /** The item's name in the player's language, or its id when it has none. */
+    private static String itemName(Item item, PlayerRef playerRef) {
         ItemTranslationProperties translations = item.getTranslationProperties();
         String key = translations == null ? null : translations.getName();
         String name = key == null ? null : DapperSightUtil.resolveMessageText(Message.translation(key), playerRef);
@@ -310,10 +409,14 @@ public final class LookAtResolver {
         }
     }
 
-    /** "Hytale", or the name of the mod whose asset pack adds the block. Null when unknown. */
+    /**
+     * "Hytale", or the name of the mod whose asset pack adds the block. Null
+     * when unknown. The block may be null — a dropped item that places no block
+     * answers from its own asset pack alone (owner, 2027-01-02).
+     */
     @Nullable
-    private static String sourceOf(BlockType block, @Nullable Item item) {
-        String packName = BlockType.getAssetMap().getAssetPack(block.getId());
+    private static String sourceOf(@Nullable BlockType block, @Nullable Item item) {
+        String packName = block == null ? null : BlockType.getAssetMap().getAssetPack(block.getId());
         if (packName == null && item != null) {
             packName = Item.getAssetMap().getAssetPack(item.getId());
         }

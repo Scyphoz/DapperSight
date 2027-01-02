@@ -9,6 +9,7 @@ import com.hypixel.hytale.server.core.event.events.player.PlayerDisconnectEvent;
 import com.hypixel.hytale.server.core.universe.PlayerRef;
 import dev.scyphoz.dappersight.commands.DapperSightCommand;
 import dev.scyphoz.dappersight.config.DapperSightSettingsStore;
+import dev.scyphoz.dappersight.config.IntegrationConfig;
 import dev.scyphoz.dappersight.hud.LookAtHudService;
 import dev.scyphoz.dappersight.hud.PlayerLookSystem;
 import dev.scyphoz.dappersight.icons.EntityIcons;
@@ -47,6 +48,9 @@ public class DapperSight extends JavaPlugin {
 
         // Loads the server defaults; each player's settings load when they connect.
         settings = new DapperSightSettingsStore(this.getDataDirectory());
+
+        // Which other mods DapperSight may read from, server-wide (the Integrations tab).
+        IntegrationConfig.load(this.getDataDirectory());
 
         // Creature and player pictures drawn by this mod are kept here between restarts.
         EntityIcons.start(this.getDataDirectory().resolve("icon-cache"));
