@@ -9,13 +9,13 @@ DapperSight adds a small panel to the Hytale HUD that names whatever is under yo
 - Shows the name and picture of the block, creature or player under your crosshair
 - Current and maximum health of creatures and players
 - Block position, source (Hytale or the mod that adds it) and bench upgrade tier
-- Items dropped on the ground, with their count and position
+- Items dropped on the ground, with their source, the claim they lie in, their count and position
 - Optional container contents, with an item grid (off by default)
 - Creature and player pictures drawn from their own models and skins, including creatures added by other mods
 - Creatures behind walls are never shown: the HUD follows what you can actually see
 - Panel that sizes itself to its content, so long names are never cut off
 - Freely positionable HUD that always stays fully on screen
-- Optional claims integration: a Claim line for claimed blocks, and contents hidden where you have no access
+- Optional claims integration: a Claim line for claimed blocks and dropped items, and contents hidden where you have no access
 - Separate colours for every line, each line's label, the background and the border
 - Live preview of your own HUD in the settings page
 - Per-player settings with persistent storage
@@ -28,7 +28,7 @@ DapperSight adds a small panel to the Hytale HUD that names whatever is under yo
 
 DapperSight supports integration with the following mods:
 - DapperMap - DapperSight uses the creature and player icons DapperMap has already made instead of drawing its own.
-- SimpleClaims - When a block is inside a claim, the HUD shows a Claim line naming the claim's party, and the container contents stay hidden from players who have no access there.
+- SimpleClaims - When a block or a dropped item is inside a claim, the HUD shows a Claim line naming the claim's party, and the container contents stay hidden from players who have no access there.
 - BetterClaim - The same Claim line and access-aware container contents, from BetterClaim's claims. A personal claim (owned by a player who is in no party) names that player instead of a party.
 - LuckPerms - The DapperSight permission structure supports configuration by LuckPerms.
 
@@ -67,9 +67,9 @@ Each piece of information can be turned on or off separately:
 | **Health** | On | Creatures and players | Current and maximum health |
 | **Position** | On | Blocks and dropped items | The block's, or the drop's, coordinates |
 | **Bench Tier** | On | Upgradable crafting benches | The bench's current upgrade tier |
-| **Block Source** | On | Blocks | `Hytale`, or the name of the mod that adds the block |
+| **Block Source** | On | Blocks and dropped items | `Hytale`, or the name of the mod that adds the block or item |
 | **Container Contents** | Off | Chests and other containers | What is inside, without opening it |
-| **Dropped Items** | On | Items dropped on the ground | The item's name and picture, how many are in the stack, and the drop's position |
+| **Dropped Items** | On | Items dropped on the ground | The item's name and picture, its source, the claim it lies in, how many are in the stack, and the drop's position |
 
 ### Creature and player icons
 
@@ -89,7 +89,7 @@ This setting is off by default, and only administrators have the permission by d
 
 ### Claims integration
 
-When a supported claims mod is installed and the integration is on, and **Container Contents** is on, a claimed block gains a **Claim** line naming the claim's party (or, for a BetterClaim personal claim with no party, its owner). Inside a claim, the contents grid is shown only to players who may use containers there, as decided by the claims mod itself; everyone else sees the Claim line without the contents, so they know the block is claimed rather than empty.
+When a supported claims mod is installed and the integration is on, and **Container Contents** is on, a claimed block — or an item dropped in a claim — gains a **Claim** line naming the claim's party (or, for a BetterClaim personal claim with no party, its owner). Inside a claim, the contents grid is shown only to players who may use containers there, as decided by the claims mod itself; everyone else sees the Claim line without the contents, so they know the block is claimed rather than empty.
 
 If a supported claims mod is installed but its integration is switched off, or DapperSight cannot read its API, container contents are hidden for **every** player — including administrators — until the integration is switched back on. This is a privacy lock: because the claims mod's own access check is not being applied, showing contents would reveal what the claim protects, so the lock cannot be overridden by the Container Contents setting or a server restriction. While the lock is engaged, the Container Contents row on the settings page is disabled — its value reads **DISABLED** — and its description names the claims mod causing it.
 

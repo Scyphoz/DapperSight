@@ -254,6 +254,9 @@ public final class LookAtResolver {
      * own, drawn by the HUD from its id, as for a block item — there is no
      * creature face to draw. The Dropped Items switch already decided the target
      * is shown (see {@link #find}), so the count line needs no further check.
+     * The Source and Claim lines follow the block rules exactly (owner,
+     * 2027-01-02): Source behind the Block Source switch, Claim behind Show
+     * Contents, in the block line order.
      */
     @Nullable
     private static LookAtInfo buildDroppedItemInfo(Store<EntityStore> store, Ref<EntityStore> entity,
@@ -268,17 +271,40 @@ public final class LookAtResolver {
             return null; // An item the server's assets do not know about.
         }
 
+        // The drop's whole-block cell: the Position line and the claim look-up
+        // both want it. Floored, so the drop reads as the block it lies in, and
+        // %d takes the int fields directly, as the block Position line does.
+        TransformComponent transform = store.getComponent(entity, TransformComponent.getComponentType());
+        Vector3i cell = null;
+        if (transform != null) {
+            Vector3d position = transform.getPosition();
+            cell = new Vector3i((int) Math.floor(position.x()), (int) Math.floor(position.y()),
+                    (int) Math.floor(position.z()));
+        }
+
         List<Line> lines = new ArrayList<>();
-        if (settings.isOn(HudSetting.SHOW_POSITION)) {
-            TransformComponent transform = store.getComponent(entity, TransformComponent.getComponentType());
-            if (transform != null) {
-                Vector3d position = transform.getPosition();
-                // %d needs integer types: Math.floor returns a double, so cast to
-                // long. Floored, so the drop reads as the whole block it lies in.
-                lines.add(new Line(HudSetting.POSITION_COLOUR, "Position: ",
-                        "%d, %d, %d".formatted((long) Math.floor(position.x()),
-                                (long) Math.floor(position.y()), (long) Math.floor(position.z()))));
+        if (cell != null && settings.isOn(HudSetting.SHOW_POSITION)) {
+            lines.add(new Line(HudSetting.POSITION_COLOUR, "Position: ",
+                    "%d, %d, %d".formatted(cell.x, cell.y, cell.z)));
+        }
+        // Source, as for a block: the block the item places when it places one,
+        // else the item's own asset pack. Null when unknown, and then no line.
+        if (settings.isOn(HudSetting.SHOW_SOURCE)) {
+            String blockId = item.getBlockId();
+            BlockType block = blockId == null ? null : BlockType.getAssetMap().getAsset(blockId);
+            String source = sourceOf(block, item);
+            if (source != null) {
+                lines.add(new Line(HudSetting.SOURCE_COLOUR, "Source: ", source));
             }
+        }
+        // The claim at the drop, as for a block: the Claim line shares the Show
+        // Contents setting, so both appear or vanish together. The contents
+        // privacy lock only ever gates contents, never this line.
+        ClaimsIntegration.ClaimInfo claim = cell != null && settings.isOn(HudSetting.SHOW_CONTENTS)
+                ? ClaimsIntegration.claimAt(playerRef, store.getExternalData().getWorld().getName(), cell)
+                : null;
+        if (claim != null) {
+            lines.add(new Line(HudSetting.CONTENTS_COLOUR, "Claim: ", claim.display()));
         }
         lines.add(new Line(HudSetting.COUNT_COLOUR, "Count: ", Integer.toString(stack.getQuantity())));
 
@@ -383,10 +409,14 @@ public final class LookAtResolver {
         }
     }
 
-    /** "Hytale", or the name of the mod whose asset pack adds the block. Null when unknown. */
+    /**
+     * "Hytale", or the name of the mod whose asset pack adds the block. Null
+     * when unknown. The block may be null — a dropped item that places no block
+     * answers from its own asset pack alone (owner, 2027-01-02).
+     */
     @Nullable
-    private static String sourceOf(BlockType block, @Nullable Item item) {
-        String packName = BlockType.getAssetMap().getAssetPack(block.getId());
+    private static String sourceOf(@Nullable BlockType block, @Nullable Item item) {
+        String packName = block == null ? null : BlockType.getAssetMap().getAssetPack(block.getId());
         if (packName == null && item != null) {
             packName = Item.getAssetMap().getAssetPack(item.getId());
         }
