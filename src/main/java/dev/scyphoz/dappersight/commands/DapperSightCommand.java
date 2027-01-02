@@ -340,8 +340,8 @@ public class DapperSightCommand extends AbstractPlayerCommand {
     /**
      * /dappersight admin restrict [<setting> <on|off>] — locks a toggle setting off
      * for the whole server, whatever a player's permissions (the admin page's
-     * Restrictions tab switches the same settings). Bare, it lists the
-     * seven settings and their state, so an administrator can see what exists
+     * Restrictions tab switches the same settings). Bare, it lists the toggle
+     * settings and their state, so an administrator can see what exists
      * before changing anything.
      */
     private static class RestrictCommand extends AbstractPlayerCommand {

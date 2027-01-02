@@ -769,7 +769,7 @@ public final class DapperSightSettingsPage extends InteractiveCustomUIPage<Dappe
      */
     private LookAtInfo currentTarget(Ref<EntityStore> ref, Store<EntityStore> store) {
         LookAtInfo info = LookAtResolver.describe(
-                LookAtResolver.find(ref, store, store), store, playerRef, HudSettings.SHOW_ALL);
+                LookAtResolver.find(ref, store, store, HudSettings.SHOW_ALL), store, playerRef, HudSettings.SHOW_ALL);
         LookAtResolver.Target last = info == null ? LookAtHudService.lastTarget(playerRef) : null;
         if (last != null && LookAtResolver.isShownTo(ref, last, store)) {
             info = LookAtResolver.describe(last, store, playerRef, HudSettings.SHOW_ALL);

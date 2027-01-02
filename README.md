@@ -9,6 +9,7 @@ DapperSight adds a small panel to the Hytale HUD that names whatever is under yo
 - Shows the name and picture of the block, creature or player under your crosshair
 - Current and maximum health of creatures and players
 - Block position, source (Hytale or the mod that adds it) and bench upgrade tier
+- Items dropped on the ground, with their count and position
 - Optional container contents, with an item grid (off by default)
 - Creature and player pictures drawn from their own models and skins, including creatures added by other mods
 - Creatures behind walls are never shown: the HUD follows what you can actually see
@@ -50,7 +51,7 @@ Running `/dappersight` without any subcommand shows whether your HUD is on and l
 
 Look at something and the HUD appears; look away and it disappears. Blocks are recognised from up to 5 blocks away, and creatures and players from up to 8.
 
-A creature or player in front of a block takes priority over the block. One that is hidden behind a block is not shown, while transparent blocks and real gaps, such as the space above a slab or beside a fence post, can be looked through.
+A creature or player in front of a block takes priority over the block, and so does an item dropped on the ground. One that is hidden behind a block is not shown, while transparent blocks and real gaps, such as the space above a slab or beside a fence post, can be looked through.
 
 The HUD follows Hytale's own visibility rules: players who are spectating or hidden from you, and creatures the game hides from you, are never shown.
 
@@ -64,10 +65,11 @@ Each piece of information can be turned on or off separately:
 | --- | :---: | --- | --- |
 | **Icon** | On | Everything | A picture of the block, creature or player |
 | **Health** | On | Creatures and players | Current and maximum health |
-| **Position** | On | Blocks | The block's coordinates |
+| **Position** | On | Blocks and dropped items | The block's, or the drop's, coordinates |
 | **Bench Tier** | On | Upgradable crafting benches | The bench's current upgrade tier |
 | **Block Source** | On | Blocks | `Hytale`, or the name of the mod that adds the block |
 | **Container Contents** | Off | Chests and other containers | What is inside, without opening it |
+| **Dropped Items** | On | Items dropped on the ground | The item's name and picture, how many are in the stack, and the drop's position |
 
 ### Creature and player icons
 
@@ -118,6 +120,8 @@ The in-game colour editor provides a live preview and lets players customise:
 | Block Source Label | `source-label` | `#F4F2FF` |
 | Container Contents (including item amounts) | `contents` | `#F4F2FF` |
 | Container Contents Label | `contents-label` | `#F4F2FF` |
+| Count (dropped items) | `count` | `#F4F2FF` |
+| Count Label | `count-label` | `#F4F2FF` |
 | Background | `background` | `#111426` |
 | Border | `border` | `#7B6CFF` |
 
@@ -187,7 +191,7 @@ Examples:
 | `/dappersight admin` | Open the server defaults page |
 | `/dappersight admin integration` | List the integrations and whether each is on |
 | `/dappersight admin integration <id> <on\|off>` | Switch one integration on or off for the whole server |
-| `/dappersight admin restrict` | List the seven toggle settings and whether each is restricted |
+| `/dappersight admin restrict` | List the toggle settings and whether each is restricted |
 | `/dappersight admin restrict <setting> <on\|off>` | Lock one toggle setting off for every player, or lift the lock |
 
 Examples:
@@ -257,6 +261,7 @@ All player nodes start with `dappersight.command.`.
 | `display.tier` | Bench Tier |
 | `display.source` | Block Source |
 | `display.contents` | Container Contents (operators only by default) |
+| `display.dropped` | Dropped Items |
 | `display.scale` | Interface Scale, in the settings page and with `/dappersight scale` |
 
 **Colours**
@@ -285,7 +290,7 @@ This permission allows an in-game player to:
 
 The admin permission is granted to Hytale's operator group by default. If another permission provider is installed, the same node can be granted or denied through that provider.
 
-One node gates the whole administrator subtree. The integrations switch (the **Integrations** tab on the admin settings page, and `/dappersight admin integration`) and the server restrictions (`/dappersight admin restrict`, and the **Restrictions** tab) are all controlled by `dappersight.admin`; there are no separate per-control admin nodes. A restriction locks one of the seven toggle settings off for every player at once, whatever their permissions; saved choices are kept and resume when the restriction is lifted. On both admin tabs the switches are a draft: they save when you press **Apply** and are discarded if you press **Cancel** or close the page, like every other change on the page.
+One node gates the whole administrator subtree. The integrations switch (the **Integrations** tab on the admin settings page, and `/dappersight admin integration`) and the server restrictions (`/dappersight admin restrict`, and the **Restrictions** tab) are all controlled by `dappersight.admin`; there are no separate per-control admin nodes. A restriction locks one of the toggle settings off for every player at once, whatever their permissions; saved choices are kept and resume when the restriction is lifted. On both admin tabs the switches are a draft: they save when you press **Apply** and are discarded if you press **Cancel** or close the page, like every other change on the page.
 
 Granting `dappersight.command.*` does **not** grant `dappersight.admin`.
 

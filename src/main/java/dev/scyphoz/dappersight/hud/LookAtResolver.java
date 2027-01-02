@@ -26,6 +26,7 @@ import com.hypixel.hytale.server.core.modules.entity.component.BoundingBox;
 import com.hypixel.hytale.server.core.modules.entity.component.DisplayNameComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.ModelComponent;
 import com.hypixel.hytale.server.core.modules.entity.component.TransformComponent;
+import com.hypixel.hytale.server.core.modules.entity.item.ItemComponent;
 import com.hypixel.hytale.server.core.modules.entity.tracker.EntityTrackerSystems.EntityViewer;
 import com.hypixel.hytale.server.core.modules.entitystats.EntityStatMap;
 import com.hypixel.hytale.server.core.modules.entitystats.EntityStatValue;
@@ -59,7 +60,9 @@ import java.util.Map;
  *
  * Entity targets take priority: if the interaction ray hits a modelled entity
  * (not the player itself, and not behind a block), entity info is used; otherwise the resolver
- * falls back to a ray-cast against the world blocks.
+ * falls back to a ray-cast against the world blocks. Dropped items count as
+ * entity targets too, behind the Dropped Items switch (F8): they carry an
+ * ItemComponent instead of a ModelComponent.
  */
 public final class LookAtResolver {
 
@@ -79,7 +82,7 @@ public final class LookAtResolver {
     /** What is under a player's crosshair, or null for nothing in reach. */
     @Nullable
     public static Target find(Ref<EntityStore> viewerRef, Store<EntityStore> store,
-                              ComponentAccessor<EntityStore> accessor) {
+                              ComponentAccessor<EntityStore> accessor, HudSettings settings) {
         if (viewerRef == null || !viewerRef.isValid()) {
             return null;
         }
@@ -89,7 +92,12 @@ public final class LookAtResolver {
         Ref<EntityStore> entity = TargetUtil.getTargetVisibleEntity(viewerRef, accessor);
         if (entity != null && entity.isValid() && !entity.equals(viewerRef)) {
             ModelComponent model = store.getComponent(entity, ModelComponent.getComponentType());
-            if (model != null && !isBehindBlock(viewerRef, entity, store, accessor)) {
+            // F8: dropped items have no ModelComponent — the client draws the item
+            // itself — but they carry ItemComponent with the stack they hold, so
+            // they are recognisable too, behind the Dropped Items switch.
+            boolean dropped = settings.isOn(HudSetting.SHOW_DROPPED)
+                    && store.getComponent(entity, ItemComponent.getComponentType()) != null;
+            if ((model != null || dropped) && !isBehindBlock(viewerRef, entity, store, accessor)) {
                 return new Target(store, entity, null);
             }
         }
@@ -120,7 +128,13 @@ public final class LookAtResolver {
             return null;
         }
         if (target.entity() != null) {
-            return target.entity().isValid() ? buildEntityInfo(store, target.entity(), playerRef, settings) : null;
+            if (!target.entity().isValid()) {
+                return null;
+            }
+            // F8: an entity holding an ItemComponent is a dropped item, not a creature.
+            return store.getComponent(target.entity(), ItemComponent.getComponentType()) != null
+                    ? buildDroppedItemInfo(store, target.entity(), playerRef, settings)
+                    : buildEntityInfo(store, target.entity(), playerRef, settings);
         }
         return buildBlockInfo(store, target.block(), playerRef, settings);
     }
@@ -234,6 +248,44 @@ public final class LookAtResolver {
         return new LookAtInfo(title, null, face, lines, List.of());
     }
 
+    /**
+     * Information about a dropped item (F8): the item's name and picture, how
+     * many are in the stack, and where the drop lies. The picture is the item's
+     * own, drawn by the HUD from its id, as for a block item — there is no
+     * creature face to draw. The Dropped Items switch already decided the target
+     * is shown (see {@link #find}), so the count line needs no further check.
+     */
+    @Nullable
+    private static LookAtInfo buildDroppedItemInfo(Store<EntityStore> store, Ref<EntityStore> entity,
+                                                   PlayerRef playerRef, HudSettings settings) {
+        ItemComponent itemComponent = store.getComponent(entity, ItemComponent.getComponentType());
+        ItemStack stack = itemComponent == null ? null : itemComponent.getItemStack();
+        if (ItemStack.isEmpty(stack)) {
+            return null; // Picked up or merged away between the look-up and this tick.
+        }
+        Item item = Item.getAssetMap().getAsset(stack.getItemId());
+        if (item == null) {
+            return null; // An item the server's assets do not know about.
+        }
+
+        List<Line> lines = new ArrayList<>();
+        if (settings.isOn(HudSetting.SHOW_POSITION)) {
+            TransformComponent transform = store.getComponent(entity, TransformComponent.getComponentType());
+            if (transform != null) {
+                Vector3d position = transform.getPosition();
+                // %d needs integer types: Math.floor returns a double, so cast to
+                // long. Floored, so the drop reads as the whole block it lies in.
+                lines.add(new Line(HudSetting.POSITION_COLOUR, "Position: ",
+                        "%d, %d, %d".formatted((long) Math.floor(position.x()),
+                                (long) Math.floor(position.y()), (long) Math.floor(position.z()))));
+            }
+        }
+        lines.add(new Line(HudSetting.COUNT_COLOUR, "Count: ", Integer.toString(stack.getQuantity())));
+
+        String icon = settings.isOn(HudSetting.SHOW_ICON) ? item.getId() : null;
+        return new LookAtInfo(itemName(item, playerRef), icon, null, lines, List.of());
+    }
+
     @Nullable
     private static LookAtInfo buildBlockInfo(Store<EntityStore> store, Vector3i target, PlayerRef playerRef,
                                              HudSettings settings) {
@@ -302,9 +354,11 @@ public final class LookAtResolver {
 
     /** The block's name in the player's language, or its id when it has none. */
     private static String blockName(BlockType block, @Nullable Item item, PlayerRef playerRef) {
-        if (item == null) {
-            return block.getId();
-        }
+        return item == null ? block.getId() : itemName(item, playerRef);
+    }
+
+    /** The item's name in the player's language, or its id when it has none. */
+    private static String itemName(Item item, PlayerRef playerRef) {
         ItemTranslationProperties translations = item.getTranslationProperties();
         String key = translations == null ? null : translations.getName();
         String name = key == null ? null : DapperSightUtil.resolveMessageText(Message.translation(key), playerRef);

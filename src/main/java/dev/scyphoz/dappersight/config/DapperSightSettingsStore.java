@@ -463,6 +463,7 @@ public final class DapperSightSettingsStore {
                         own.put(HudSetting.TIER_COLOUR, value);
                         own.put(HudSetting.SOURCE_COLOUR, value);
                         own.put(HudSetting.CONTENTS_COLOUR, value);
+                        own.put(HudSetting.COUNT_COLOUR, value);
                     }
                     default -> { }
                 }

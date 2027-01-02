@@ -93,6 +93,7 @@ public final class DapperSightPermissions {
         node("display.tier", HudSetting.SHOW_TIER);
         node("display.source", HudSetting.SHOW_SOURCE);
         node("display.contents", HudSetting.SHOW_CONTENTS);
+        node("display.dropped", HudSetting.SHOW_DROPPED);
         // Interface Scale also sits under the display prefix, its row living on the
         // Display tab. Position has both axes behind one node.
         node("display.scale", HudSetting.SCALE_PERCENT);
